@@ -1,0 +1,9 @@
+# Godot 导入缓存与构建产物
+.godot/
+build/
+*.log
+*.tmp
+
+# 签名密钥（不要提交）
+*.keystore
+*.jks

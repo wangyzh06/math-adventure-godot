@@ -1,0 +1,314 @@
+extends Control
+## 主菜单：营地原画 + 标题 + 角色展示 + 三大模式入口。
+
+signal navigate(target: String, args: Dictionary)
+
+var main: Control
+var args: Dictionary = {}
+
+var _t := 0.0
+var _hero_stage: Control
+var _hero_sprite: TextureRect
+var _hero_glow: TextureRect
+var _hero_name: Label
+var _hero_title: Label
+var _hero_tagline: Label
+var _hero_stats: HBoxContainer
+var _level_label: Label
+var _xp_bar: ProgressBar
+var _coins_label: Label
+var _gems_label: Label
+var _points_label: Label
+var _progress_label: Label
+var _fireflies: CPUParticles2D
+var _bg: TextureRect
+
+
+func _ready() -> void:
+	_build()
+	GameState.changed.connect(_refresh)
+	_refresh()
+
+
+func _build() -> void:
+	var bg := TextureRect.new()
+	bg.texture = UIKit.tex("bg_camp_sanctuary.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg = bg
+	# 左侧深色渐变，保证文字可读
+	UIKit.overlay_gradient(self, Color(0.02, 0.035, 0.065, 0.94), Color(0.02, 0.035, 0.065, 0.12), false)
+	UIKit.overlay_gradient(self, Color(0.02, 0.035, 0.065, 0.0), Color(0.02, 0.035, 0.065, 0.72), true)
+
+	# 萤火粒子
+	_fireflies = CPUParticles2D.new()
+	_fireflies.texture = UIKit.dot_tex(Color(0.62, 1.0, 0.9))
+	_fireflies.amount = 42
+	_fireflies.lifetime = 9.0
+	_fireflies.preprocess = 9.0
+	_fireflies.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_fireflies.emission_rect_extents = Vector2(680, 340)
+	_fireflies.gravity = Vector2(0, -10)
+	_fireflies.initial_velocity_min = 4.0
+	_fireflies.initial_velocity_max = 18.0
+	_fireflies.spread = 180.0
+	_fireflies.scale_amount_min = 0.04
+	_fireflies.scale_amount_max = 0.16
+	_fireflies.color = Color(0.55, 0.95, 0.85, 0.65)
+	add_child(_fireflies)
+	_fireflies.position = Vector2(900, 400)
+
+	var root := UIKit.margin(54, 30, 54, 24)
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var page := UIKit.vbox(14)
+	root.add_child(page)
+
+	# ---------- 顶栏 ----------
+	var top := UIKit.hbox(12)
+	page.add_child(top)
+	var brand_dot := UIKit.panel(UIKit.TEAL, 999, UIKit.TEAL, 0, 0)
+	brand_dot.custom_minimum_size = Vector2(10, 10)
+	brand_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(brand_dot)
+	var brand := UIKit.label("罗小黑战记 · 数学动作 RPG", 16, Color(0.78, 0.88, 0.95))
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(brand)
+	var cp := _currency_pill("金币", UIKit.GOLD)
+	top.add_child(cp[0])
+	_coins_label = cp[1]
+	var gp := _currency_pill("灵晶", UIKit.BLUE)
+	top.add_child(gp[0])
+	_gems_label = gp[1]
+	var pp := _currency_pill("积分", UIKit.TEAL)
+	top.add_child(pp[0])
+	_points_label = pp[1]
+	var settings_btn := UIKit.button("设置", UIKit.MUTED, false, 15, 40)
+	settings_btn.custom_minimum_size = Vector2(84, 40)
+	settings_btn.pressed.connect(func(): navigate.emit("more", {"tab": "settings"}))
+	top.add_child(settings_btn)
+
+	# ---------- 主体 ----------
+	var content := UIKit.hbox(36)
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(content)
+
+	# 左列
+	var left := UIKit.vbox(10)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.05
+	content.add_child(left)
+	var title_l := UIKit.title("数学思维探险营", 64, Color(0.96, 0.98, 1.0))
+	left.add_child(title_l)
+	var sub := UIKit.label("和罗小黑一起，用数学点亮六界星图", 21, Color(0.74, 0.92, 0.88))
+	left.add_child(sub)
+	var intro := UIKit.label("六界 33 关 · 396 道精选题 · 动作战斗 + 口算飞行棋 + 角色养成", 15, UIKit.MUTED)
+	left.add_child(intro)
+	left.add_child(UIKit.spacer(0, 4))
+
+	# 角色展示卡
+	var hero_card := UIKit.panel(Color(0.05, 0.085, 0.145, 0.78), 24, Color(1, 1, 1, 0.10), 1, 18)
+	hero_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(hero_card)
+	var hero_row := UIKit.hbox(14)
+	hero_card.add_child(hero_row)
+	_hero_stage = Control.new()
+	_hero_stage.custom_minimum_size = Vector2(252, 286)
+	_hero_stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hero_row.add_child(_hero_stage)
+	_hero_glow = TextureRect.new()
+	_hero_glow.texture = UIKit.dot_tex(UIKit.TEAL)
+	_hero_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hero_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	_hero_glow.position = Vector2(-4, 0)
+	_hero_glow.size = Vector2(260, 286)
+	_hero_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_stage.add_child(_hero_glow)
+	_hero_sprite = TextureRect.new()
+	_hero_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hero_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hero_sprite.position = Vector2(6, 2)
+	_hero_sprite.size = Vector2(240, 282)
+	_hero_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_stage.add_child(_hero_sprite)
+
+	var hero_info := UIKit.vbox(8)
+	hero_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hero_row.add_child(hero_info)
+	_hero_name = UIKit.label("", 27, UIKit.TEXT)
+	hero_info.add_child(_hero_name)
+	_hero_title = UIKit.label("", 15, UIKit.TEAL)
+	hero_info.add_child(_hero_title)
+	_hero_tagline = UIKit.label("", 14, UIKit.MUTED, true)
+	_hero_tagline.custom_minimum_size = Vector2(260, 0)
+	hero_info.add_child(_hero_tagline)
+	_hero_stats = UIKit.hbox(8)
+	hero_info.add_child(_hero_stats)
+	var lv_row := UIKit.hbox(10)
+	hero_info.add_child(lv_row)
+	_level_label = UIKit.label("Lv.1", 15, UIKit.GOLD)
+	lv_row.add_child(_level_label)
+	_xp_bar = UIKit.progress(0, 100, UIKit.TEAL, 10)
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lv_row.add_child(_xp_bar)
+	var hero_btn := UIKit.button("角色殿堂 · 培养与换装", UIKit.TEAL, false, 15, 42)
+	hero_btn.pressed.connect(func(): navigate.emit("heroes", {}))
+	hero_info.add_child(hero_btn)
+
+	# 右列：三大模式
+	var right := UIKit.vbox(14)
+	right.custom_minimum_size = Vector2(500, 0)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 0.95
+	content.add_child(right)
+
+	var mode_explore := _mode_card("探", "探险模式", "漫游六界星图 · 33 关逐关解锁", UIKit.TEAL, func(): navigate.emit("map", {"focus": "latest"}))
+	right.add_child(mode_explore)
+	var mode_battle := _mode_card("战", "闯关模式", "直进最新未通关关卡，数学即战力", UIKit.GOLD, func(): navigate.emit("battle", {"stage": GameState.latest_incomplete_stage()}))
+	right.add_child(mode_battle)
+	var mode_heixiu := _mode_card("咻", "嘿咻战记", "4×4 无尽口算飞行棋 · 14 秒极限心算", UIKit.BLUE, func(): navigate.emit("heixiu", {}))
+	right.add_child(mode_heixiu)
+
+	var small_row := UIKit.hbox(12)
+	small_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(small_row)
+	small_row.add_child(_mini_card("角", "角色殿堂", "解锁 · 升星 · 装备", UIKit.TEAL, func(): navigate.emit("heroes", {})))
+	small_row.add_child(_mini_card("鉴", "万象图鉴", "公式 · 角色 · 首领 · 剧情", UIKit.PURPLE, func(): navigate.emit("codex", {})))
+	small_row.add_child(_mini_card("营", "每日营地", "签到 · 任务 · 宝箱", UIKit.GOLD, func(): navigate.emit("more", {})))
+
+	# ---------- 底栏 ----------
+	page.add_child(UIKit.divider(Color(1, 1, 1, 0.08)))
+	var bottom := UIKit.hbox(12)
+	page.add_child(bottom)
+	_progress_label = UIKit.label("", 14, UIKit.MUTED)
+	_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(_progress_label)
+	var ver := UIKit.label("V%s · Godot 4.8 重构版" % GameData.VERSION, 13, Color(0.55, 0.62, 0.72))
+	bottom.add_child(ver)
+
+
+func _currency_pill(caption: String, color: Color) -> Array:
+	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.72), 999, Color(color.r, color.g, color.b, 0.35), 1, 0)
+	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	s.content_margin_left = 12
+	s.content_margin_right = 14
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", s)
+	var h := UIKit.hbox(6)
+	p.add_child(h)
+	var dot := UIKit.panel(color, 999, color, 0, 0)
+	dot.custom_minimum_size = Vector2(8, 8)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(dot)
+	var cap := UIKit.label(caption, 13, Color(0.70, 0.78, 0.88))
+	h.add_child(cap)
+	var val := UIKit.label("0", 16, UIKit.TEXT)
+	h.add_child(val)
+	return [p, val]
+
+
+func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := UIKit.sb(Color(0.045, 0.075, 0.135, 0.86), 22, Color(accent.r, accent.g, accent.b, 0.30), 1, 0)
+	s.border_width_left = 5
+	s.content_margin_left = 20
+	s.content_margin_right = 18
+	s.content_margin_top = 14
+	s.content_margin_bottom = 14
+	p.add_theme_stylebox_override("panel", s)
+	p.custom_minimum_size = Vector2(0, 108)
+	var row := UIKit.hbox(16)
+	p.add_child(row)
+	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 20, Color(accent.r, accent.g, accent.b, 0.5), 1, 0)
+	badge.custom_minimum_size = Vector2(66, 66)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var glyph_l := UIKit.label(glyph, 32, accent.lightened(0.2))
+	glyph_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(glyph_l)
+	var text_col := UIKit.vbox(2)
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(text_col)
+	text_col.add_child(UIKit.label(title_text, 27, UIKit.TEXT))
+	text_col.add_child(UIKit.label(desc, 14, UIKit.MUTED))
+	var arrow := UIKit.label("›", 40, Color(accent.r, accent.g, accent.b, 0.85))
+	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(arrow)
+	UIKit.clickable(p, cb, 1.02)
+	return p
+
+
+func _mini_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
+	var p := UIKit.panel(Color(0.045, 0.075, 0.135, 0.80), 20, Color(accent.r, accent.g, accent.b, 0.22), 1, 14)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(0, 92)
+	var row := UIKit.hbox(10)
+	p.add_child(row)
+	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 14, Color(accent.r, accent.g, accent.b, 0.4), 1, 0)
+	badge.custom_minimum_size = Vector2(44, 44)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var gl := UIKit.label(glyph, 21, accent.lightened(0.15))
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(gl)
+	var col := UIKit.vbox(0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(col)
+	col.add_child(UIKit.label(title_text, 18, UIKit.TEXT))
+	col.add_child(UIKit.label(desc, 11, UIKit.MUTED, true))
+	UIKit.clickable(p, cb, 1.03)
+	return p
+
+
+func _refresh() -> void:
+	_coins_label.text = str(GameState.coins)
+	_gems_label.text = str(GameState.gems)
+	_points_label.text = str(GameState.points)
+	var hero_key := GameState.hero_key
+	var meta: Dictionary = GameData.hero(hero_key)
+	var st: Dictionary = GameState.hero_stats(hero_key)
+	_hero_sprite.texture = UIKit.tex(meta["idle"])
+	_hero_glow.texture = UIKit.dot_tex(meta["accent"])
+	_hero_glow.modulate = Color(1, 1, 1, 0.45)
+	_hero_name.text = str(meta["name"])
+	_hero_name.label_settings.font_color = UIKit.TEXT
+	_hero_title.text = "%s · %s" % [meta["title"], meta["element"]]
+	_hero_title.label_settings.font_color = meta["accent2"]
+	_hero_tagline.text = str(meta["tagline"])
+	for c in _hero_stats.get_children():
+		c.queue_free()
+	_hero_stats.add_child(UIKit.pill("攻击 %d" % st["atk"], UIKit.GOLD, 13))
+	_hero_stats.add_child(UIKit.pill("暴击 %d%%" % st["crit"], UIKit.ROSE, 13))
+	_hero_stats.add_child(UIKit.pill("生命 %d" % st["max_hp"], UIKit.GREEN, 13))
+	_level_label.text = "Lv.%d" % GameState.level
+	_xp_bar.max_value = GameState.level * 100
+	_xp_bar.value = GameState.xp
+	var cleared := 0
+	for k in GameState.stage_stars:
+		if int(GameState.stage_stars[k]) > 0:
+			cleared += 1
+	_progress_label.text = "已通关 %d/%d 关   ·   累计 ★ %d/%d   ·   最高连击 %d   ·   累计答对 %d 题" % [
+		cleared, GameState.stages.size(), GameState.total_stars(), GameState.stages.size() * 3,
+		GameState.best_combo, GameState.total_correct,
+	]
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _hero_sprite != null:
+		_hero_sprite.position.y = 2.0 + sin(_t * 2.0) * 6.0
+		_hero_sprite.rotation = sin(_t * 1.4) * 0.018
+	if _hero_glow != null:
+		_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
+	if _bg != null:
+		_bg.position.x = sin(_t * 0.12) * 8.0

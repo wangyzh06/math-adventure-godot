@@ -1,0 +1,143 @@
+extends Control
+## 主控制器：页面切换、全局淡入淡出、Toast 与主题。
+
+const SCREENS := {
+	"menu": preload("res://scripts/screens/main_menu.gd"),
+	"map": preload("res://scripts/screens/adventure_map.gd"),
+	"battle": preload("res://scripts/screens/battle.gd"),
+	"heixiu": preload("res://scripts/screens/heixiu.gd"),
+	"codex": preload("res://scripts/screens/codex.gd"),
+	"heroes": preload("res://scripts/screens/heroes.gd"),
+	"more": preload("res://scripts/screens/more.gd"),
+}
+
+var current_screen: Control = null
+var _switching := false
+var _fade_layer: CanvasLayer
+var _fade: ColorRect
+var _toast_layer: CanvasLayer
+var _toast_box: PanelContainer
+var _toast_label: Label
+var _toast_tween: Tween
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var th := Theme.new()
+	th.default_font = UIKit.font()
+	th.default_font_size = 18
+	theme = th
+	_build_overlays()
+	GameState.toast.connect(_show_toast)
+	AudioManager.play_bgm("camp")
+	switch_to("menu", {}, true)
+
+
+func _build_overlays() -> void:
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.layer = 90
+	add_child(_fade_layer)
+	_fade = ColorRect.new()
+	_fade.color = Color(0.015, 0.024, 0.05, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade_layer.add_child(_fade)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_toast_layer = CanvasLayer.new()
+	_toast_layer.layer = 100
+	add_child(_toast_layer)
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_toast_layer.add_child(holder)
+	_toast_box = UIKit.panel(Color(0.045, 0.075, 0.13, 0.97), 999, Color(1, 1, 1, 0.16), 1, 0)
+	_toast_box.add_theme_stylebox_override("panel", UIKit.sb(Color(0.045, 0.075, 0.13, 0.97), 999, Color(1, 1, 1, 0.16), 1, 0))
+	_toast_box.anchor_left = 0.5
+	_toast_box.anchor_right = 0.5
+	_toast_box.anchor_top = 1.0
+	_toast_box.anchor_bottom = 1.0
+	_toast_box.offset_top = -126
+	_toast_box.offset_bottom = -72
+	_toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(_toast_box)
+	var m := UIKit.margin(24, 10, 24, 10)
+	_toast_box.add_child(m)
+	_toast_label = UIKit.label("", 17, UIKit.TEAL)
+	m.add_child(_toast_label)
+	_toast_box.visible = false
+
+
+func _show_toast(text: String, color: Color = UIKit.TEAL) -> void:
+	if not is_instance_valid(_toast_box):
+		return
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_label.text = text
+	_toast_label.label_settings.font_color = color
+	_toast_box.visible = true
+	_toast_box.modulate.a = 0.0
+	_toast_box.offset_top = -110
+	_toast_box.offset_bottom = -56
+	_toast_tween = create_tween()
+	_toast_tween.set_parallel(true)
+	_toast_tween.tween_property(_toast_box, "modulate:a", 1.0, 0.16)
+	_toast_tween.tween_property(_toast_box, "offset_top", -126, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_toast_tween.tween_property(_toast_box, "offset_bottom", -72, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_toast_tween.chain().tween_interval(1.7)
+	_toast_tween.chain().tween_property(_toast_box, "modulate:a", 0.0, 0.25)
+	_toast_tween.chain().tween_callback(func(): _toast_box.visible = false)
+
+
+func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> void:
+	if _switching or not SCREENS.has(target):
+		return
+	_switching = true
+	if not instant:
+		_fade.mouse_filter = Control.MOUSE_FILTER_STOP
+		var tw := create_tween()
+		tw.tween_property(_fade, "color:a", 1.0, 0.15)
+		await tw.finished
+	else:
+		_fade.color.a = 1.0
+	if current_screen != null:
+		current_screen.queue_free()
+		current_screen = null
+	var scr: Control = SCREENS[target].new()
+	scr.set("main", self)
+	scr.set("args", args)
+	add_child(scr)
+	scr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if scr.has_signal("navigate"):
+		scr.connect("navigate", Callable(self, "_on_screen_navigate"))
+	current_screen = scr
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tw2 := create_tween()
+	tw2.tween_property(_fade, "color:a", 0.0, 0.22)
+	await tw2.finished
+	_switching = false
+
+
+func _on_screen_navigate(target: String, args: Dictionary = {}) -> void:
+	switch_to(target, args)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back()
+
+
+func _handle_back() -> void:
+	if _switching:
+		return
+	if current_screen != null and current_screen.has_method("handle_back"):
+		if bool(current_screen.call("handle_back")):
+			return
+	if current_screen != null and str(current_screen.get_script().resource_path).ends_with("main_menu.gd"):
+		get_tree().quit()
+	else:
+		switch_to("menu", {})

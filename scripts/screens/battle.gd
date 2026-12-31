@@ -70,6 +70,9 @@ var _active_input := 0
 var _answer_built_for := ""
 var _hero_base_pos := Vector2.ZERO
 var _monster_base_pos := Vector2.ZERO
+var _hero_base_scale := Vector2.ONE
+var _monster_base_scale := Vector2.ONE
+var _intro_playing := false
 var _result_layer: CanvasLayer = null
 
 
@@ -93,6 +96,45 @@ func _ready() -> void:
 	resized.connect(_layout_characters)
 	call_deferred("_layout_characters")
 	_next_question()
+	call_deferred("_play_intro")
+
+
+func _play_intro() -> void:
+	await get_tree().process_frame
+	if finished:
+		return
+	_intro_playing = true
+	busy = true
+	_hero_busy = true
+	_monster_busy = true
+	_run_anim = true
+	_frame_t = 0.0
+	_set_hero_texture(hero_meta["run"], int(hero_meta.get("run_frames", 8)))
+	_hero_sprite.position = Vector2(-220, _hero_base_pos.y)
+	_monster_sprite.modulate = Color(1, 1, 1, 0)
+	_monster_sprite.position = _monster_base_pos + Vector2(200, 0)
+	_monster_sprite.rotation = 0.15
+	_monster_glow.modulate.a = 0.0
+	AudioManager.play_sfx("whoosh")
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_hero_sprite, "position", _hero_base_pos, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_monster_sprite, "modulate:a", 1.0, 0.45).set_delay(0.25)
+	tw.tween_property(_monster_sprite, "position", _monster_base_pos, 0.55).set_delay(0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_monster_sprite, "rotation", 0.0, 0.55).set_delay(0.25)
+	tw.tween_property(_monster_glow, "modulate:a", 0.5, 0.5).set_delay(0.35)
+	await tw.finished
+	_run_anim = false
+	_set_hero_texture(hero_meta["idle"], 1)
+	_hero_sprite.position = _hero_base_pos
+	_hero_sprite.scale = _hero_base_scale
+	_hero_busy = false
+	_monster_busy = false
+	_monster_sprite.scale = _monster_base_scale
+	AudioManager.play_sfx("lock_on")
+	_fx.big_text(Vector2(size.x * 0.5, size.y * 0.24), "战斗开始！", hero_meta["accent2"], 58)
+	await get_tree().create_timer(0.45).timeout
+	_intro_playing = false
+	busy = false
 
 
 func _build() -> void:
@@ -190,11 +232,11 @@ func _build() -> void:
 	top.offset_left = 22
 	top.offset_right = -22
 	top.offset_top = 14
-	top.offset_bottom = 92
+	top.offset_bottom = 104
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var exit_btn := UIKit.button("‹ 退出", UIKit.MUTED, false, 15, 40)
-	exit_btn.custom_minimum_size = Vector2(92, 40)
+	exit_btn.custom_minimum_size = Vector2(100, 46)
 	exit_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	exit_btn.pressed.connect(_confirm_exit)
 	top.add_child(exit_btn)
@@ -221,7 +263,7 @@ func _build() -> void:
 	mps.content_margin_bottom = 8
 	mon_panel.add_theme_stylebox_override("panel", mps)
 	mon_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	mon_panel.custom_minimum_size = Vector2(420, 0)
+	mon_panel.custom_minimum_size = Vector2(460, 0)
 	top.add_child(mon_panel)
 	var mv := UIKit.vbox(3)
 	mon_panel.add_child(mv)
@@ -231,7 +273,7 @@ func _build() -> void:
 	_monster_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mrow.add_child(_monster_name)
 	mrow.add_child(UIKit.label(str(monster_meta["title"]), 12, mglow.lightened(0.25)))
-	_monster_hp_bar = UIKit.progress(monster_hp, monster_max_hp, mglow, 12)
+	_monster_hp_bar = UIKit.progress(monster_hp, monster_max_hp, mglow, 14)
 	_monster_hp_bar.show_percentage = true
 	mv.add_child(_monster_hp_bar)
 
@@ -255,9 +297,9 @@ func _build() -> void:
 	_ult_btn.text = "奥义\n0%"
 	_ult_btn.focus_mode = Control.FOCUS_NONE
 	_ult_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_ult_btn.custom_minimum_size = Vector2(112, 58)
+	_ult_btn.custom_minimum_size = Vector2(126, 68)
 	_ult_btn.add_theme_font_override("font", UIKit.font())
-	_ult_btn.add_theme_font_size_override("font_size", 15)
+	_ult_btn.add_theme_font_size_override("font_size", UIKit.fs(15))
 	_ult_btn.pressed.connect(_on_ult_pressed)
 	right_col.add_child(_ult_btn)
 	_update_ult_style()
@@ -267,7 +309,7 @@ func _build() -> void:
 	_ui_root.add_child(_panel)
 	_panel.anchor_left = 0.0
 	_panel.anchor_right = 1.0
-	_panel.anchor_top = 0.535
+	_panel.anchor_top = 0.455
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = 18
 	_panel.offset_right = -18
@@ -294,8 +336,8 @@ func _build() -> void:
 	qhead.add_child(sp)
 	_question_counter = UIKit.label("第 1/12 题", 14, UIKit.MUTED)
 	qhead.add_child(_question_counter)
-	var hint_btn := UIKit.button("提示", UIKit.GOLD, false, 13, 32)
-	hint_btn.custom_minimum_size = Vector2(66, 32)
+	var hint_btn := UIKit.button("提示", UIKit.GOLD, false, 13, 38)
+	hint_btn.custom_minimum_size = Vector2(78, 38)
 	hint_btn.pressed.connect(_on_hint)
 	qhead.add_child(hint_btn)
 
@@ -311,7 +353,7 @@ func _build() -> void:
 	_answer_area = UIKit.vbox(6)
 	_answer_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_answer_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_answer_area.custom_minimum_size = Vector2(520, 0)
+	_answer_area.custom_minimum_size = Vector2(540, 0)
 	body.add_child(_answer_area)
 
 	_update_hud()
@@ -331,16 +373,17 @@ func _layout_characters() -> void:
 	if _hero_sprite == null or size.x < 10.0:
 		return
 	var sz := size
-	_hero_base_pos = Vector2(sz.x * 0.235, sz.y * 0.315)
-	_monster_base_pos = Vector2(sz.x * 0.765, sz.y * 0.300)
-	var hh := sz.y * 0.42 * float(hero_meta["battle_scale"])
-	var mh := sz.y * 0.42
+	_hero_base_pos = Vector2(sz.x * 0.235, sz.y * 0.275)
+	_monster_base_pos = Vector2(sz.x * 0.765, sz.y * 0.255)
+	var hh := sz.y * 0.38 * float(hero_meta["battle_scale"])
+	var mh := sz.y * 0.38
 	if not _hero_busy:
 		_hero_sprite.position = _hero_base_pos
 		_scale_hero_texture()
 	if not _monster_busy:
 		_monster_sprite.position = _monster_base_pos
-	_monster_sprite.scale = Vector2.ONE * (mh / float(_monster_sprite.texture.get_height()))
+	_monster_base_scale = Vector2.ONE * (mh / float(_monster_sprite.texture.get_height()))
+	_monster_sprite.scale = _monster_base_scale
 	_hero_glow.size = Vector2(hh * 1.5, hh * 1.5)
 	_hero_glow.position = _hero_base_pos - _hero_glow.size * 0.5
 	_monster_glow.size = Vector2(mh * 1.55, mh * 1.55)
@@ -352,10 +395,11 @@ func _scale_hero_texture() -> void:
 	if _hero_sprite.texture == null:
 		return
 	var sz := size
-	var hh := sz.y * 0.42 * float(hero_meta["battle_scale"])
+	var hh := sz.y * 0.38 * float(hero_meta["battle_scale"])
 	var fh := float(_hero_sprite.texture.get_height()) / float(max(1, _hero_sprite.vframes))
 	if fh > 0.0:
-		_hero_sprite.scale = Vector2.ONE * (hh / fh)
+		_hero_base_scale = Vector2.ONE * (hh / fh)
+		_hero_sprite.scale = _hero_base_scale
 
 
 func _set_hero_texture(name: String, frames: int = 1) -> void:
@@ -427,19 +471,20 @@ func _build_answer_area() -> void:
 			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.custom_minimum_size = Vector2(0, 84)
+			b.custom_minimum_size = Vector2(0, 104)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			b.add_theme_font_override("font", UIKit.font())
-			b.add_theme_font_size_override("font_size", 15)
-			b.add_theme_stylebox_override("normal", UIKit.sb(Color(0.075, 0.11, 0.185, 0.92), 14, Color(1, 1, 1, 0.10), 1, 10))
-			b.add_theme_stylebox_override("hover", UIKit.sb(Color(0.11, 0.17, 0.27, 0.96), 14, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.7), 1, 10))
-			b.add_theme_stylebox_override("pressed", UIKit.sb(Color(0.12, 0.2, 0.3, 1.0), 14, UIKit.TEAL, 1, 10))
+			b.add_theme_font_size_override("font_size", UIKit.fs(15))
+			b.add_theme_stylebox_override("normal", UIKit.sb(Color(0.075, 0.11, 0.185, 0.92), 14, Color(1, 1, 1, 0.10), 1, 12))
+			b.add_theme_stylebox_override("hover", UIKit.sb(Color(0.11, 0.17, 0.27, 0.96), 14, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.7), 1, 12))
+			b.add_theme_stylebox_override("pressed", UIKit.sb(Color(0.12, 0.2, 0.3, 1.0), 14, UIKit.TEAL, 1, 12))
 			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 			b.add_theme_color_override("font_color", Color(0.90, 0.94, 1.0))
 			b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 			b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 			b.add_theme_color_override("font_disabled_color", Color(0.95, 0.97, 1.0))
+			UIKit.tap_feedback(b, UIKit.TEAL, true)
 			b.pressed.connect(func(): _on_choice(i))
 			grid.add_child(b)
 			_choice_buttons.append(b)
@@ -450,10 +495,11 @@ func _build_answer_area() -> void:
 			var b := Button.new()
 			b.focus_mode = Control.FOCUS_NONE
 			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			b.custom_minimum_size = Vector2(0, 44)
+			b.custom_minimum_size = Vector2(0, 52)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.add_theme_font_override("font", UIKit.font())
-			b.add_theme_font_size_override("font_size", 21)
+			b.add_theme_font_size_override("font_size", UIKit.fs(21))
+			UIKit.tap_feedback(b, hero_meta["accent2"], true)
 			b.pressed.connect(func():
 				if not busy:
 					_active_input = i
@@ -469,7 +515,7 @@ func _build_answer_area() -> void:
 		pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_answer_area.add_child(pad)
 		for k in KEYPAD:
-			var kb := _key_button(k)
+			var kb := UIKit.key_button(k, hero_meta["accent2"], 20, 46)
 			if k == "退格":
 				kb.pressed.connect(func(): _on_key("⌫"))
 			else:
@@ -477,8 +523,8 @@ func _build_answer_area() -> void:
 			pad.add_child(kb)
 		var bottom := UIKit.hbox(10)
 		_answer_area.add_child(bottom)
-		var clear_btn := UIKit.button("清空", UIKit.MUTED, false, 15, 42)
-		clear_btn.custom_minimum_size = Vector2(96, 42)
+		var clear_btn := UIKit.button("清空", UIKit.MUTED, false, 15, 50)
+		clear_btn.custom_minimum_size = Vector2(104, 50)
 		clear_btn.pressed.connect(func():
 			if not busy and _active_input < _answer_values.size():
 				_answer_values[_active_input] = ""
@@ -488,31 +534,11 @@ func _build_answer_area() -> void:
 		var sp2 := Control.new()
 		sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bottom.add_child(sp2)
-		var ok_btn := UIKit.button("确认作答", UIKit.TEAL, true, 17, 42)
-		ok_btn.custom_minimum_size = Vector2(170, 42)
+		var ok_btn := UIKit.button("确认作答", UIKit.TEAL, true, 17, 50)
+		ok_btn.custom_minimum_size = Vector2(190, 50)
 		ok_btn.pressed.connect(_on_submit)
 		bottom.add_child(ok_btn)
 	_refresh_inputs()
-
-
-func _key_button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.custom_minimum_size = Vector2(0, 38)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_override("font", UIKit.font())
-	b.add_theme_font_size_override("font_size", 18)
-	b.add_theme_stylebox_override("normal", UIKit.sb(Color(0.085, 0.125, 0.205, 0.95), 10, Color(1, 1, 1, 0.08), 1, 2))
-	b.add_theme_stylebox_override("hover", UIKit.sb(Color(0.13, 0.20, 0.31, 1.0), 10, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.65), 1, 2))
-	b.add_theme_stylebox_override("pressed", UIKit.sb(Color(0.16, 0.25, 0.36, 1.0), 10, UIKit.TEAL, 1, 2))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0))
-	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_pressed_color", UIKit.TEAL)
-	return b
 
 
 func _refresh_inputs() -> void:
@@ -664,84 +690,178 @@ func _hero_attack(bonus_crit: bool) -> void:
 	var dmg := int(round(float(hero_stats["atk"]) * mult * randf_range(0.92, 1.08)))
 	var accent: Color = hero_meta["accent2"]
 	_hero_busy = true
+	# ① 蓄力：压低身形 + 光晕收缩 + 粒子内吸
+	_set_hero_texture(hero_meta["charge"], 1)
+	AudioManager.play_sfx("lock_on", 0.85)
+	var glow_tw := create_tween()
+	glow_tw.tween_property(_hero_glow, "modulate:a", 0.85, 0.16)
+	glow_tw.tween_property(_hero_glow, "modulate:a", 0.42, 0.22)
+	var charge_tw := create_tween().set_parallel(true)
+	charge_tw.tween_property(_hero_sprite, "scale", _hero_base_scale * 0.88, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	charge_tw.tween_property(_hero_sprite, "position", _hero_base_pos + Vector2(-24, 10), 0.14)
+	_fx.burst(_hero_sprite.position + Vector2(0, 20), accent, 14, 150.0, 0.7)
+	await get_tree().create_timer(0.18).timeout
+	# ② 残影突进
 	_set_hero_texture(hero_meta["run"], int(hero_meta.get("run_frames", 8)))
 	_run_anim = true
 	_frame_t = 0.0
 	AudioManager.play_sfx("whoosh")
 	var target_pos := _monster_base_pos + Vector2(-size.x * 0.10, 0.0)
-	var tw := create_tween()
-	tw.tween_property(_hero_sprite, "position", target_pos, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await tw.finished
+	var dash_tw := create_tween().set_parallel(true)
+	dash_tw.tween_property(_hero_sprite, "position", target_pos, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	dash_tw.tween_property(_hero_sprite, "scale", _hero_base_scale, 0.14)
+	_spawn_afterimages(_hero_sprite, 5, 0.30, accent)
+	await dash_tw.finished
 	_run_anim = false
 	_hero_sprite.frame = 0
+	# ③ 第一段：踢击
 	_set_hero_texture(hero_meta["action2"], 1)
 	AudioManager.play_sfx("impact_crit" if is_crit else "impact")
-	_fx.slash(_monster_sprite.position + Vector2(0, -10), accent, 150.0, -0.7, 0.32, 16.0)
-	_fx.slash(_monster_sprite.position + Vector2(-20, 10), Color(1, 1, 1), 118.0, 0.65, 0.28, 10.0)
-	_fx.burst(_monster_sprite.position, accent, 36 if is_crit else 22, 480.0, 1.25 if is_crit else 1.0)
-	_fx.ring(_monster_sprite.position, accent, 150.0 if is_crit else 110.0, 0.4, 9.0)
-	_fx.damage(_monster_sprite.position + Vector2(0, -96), "-%d" % dmg, Color(1, 0.9, 0.5) if not is_crit else Color(1, 0.62, 0.22), is_crit)
-	if is_crit:
-		_fx.big_text(Vector2(size.x * 0.5, size.y * 0.20), "暴击！", Color(1, 0.78, 0.3), 50)
-		_shake(14.0, 0.28)
-		_flash_screen(Color(1.0, 0.95, 0.75), 0.28, 0.26)
-	else:
-		_shake(6.0, 0.18)
-	monster_hp = max(0, monster_hp - dmg)
-	_update_hud()
-
-	# 怪物受击
-	_monster_busy = true
-	var mp := _monster_sprite.position
-	var twm := create_tween()
-	twm.tween_property(_monster_sprite, "position", mp + Vector2(28, -8), 0.06)
-	twm.tween_property(_monster_sprite, "position", mp, 0.20).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	_monster_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0)
-	var twf := create_tween()
-	twf.tween_property(_monster_sprite, "modulate", Color(1, 1, 1, 1), 0.28)
+	_fx.slash(_monster_sprite.position + Vector2(0, -10), accent, 156.0, -0.7, 0.32, 17.0)
+	_fx.burst(_monster_sprite.position, accent, 30 if is_crit else 20, 520.0, 1.15 if is_crit else 1.0)
+	_fx.ring(_monster_sprite.position, accent, 130.0 if is_crit else 100.0, 0.34, 8.0)
+	_hit_monster(dmg, is_crit)
 	await get_tree().create_timer(0.16).timeout
-	_monster_busy = false
 	if monster_hp <= 0:
 		await _monster_defeat()
 		_finish(true)
 		return
-
+	# ④ 第二段：掌印/斩击收尾（后撤半步再突进）
+	_set_hero_texture(hero_meta["action"], 1)
+	var back_pos := target_pos + Vector2(-58, 0)
+	var back_tw := create_tween()
+	back_tw.tween_property(_hero_sprite, "position", back_pos, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back_tw.finished
+	AudioManager.play_sfx("whoosh", 1.15)
+	var fin_tw := create_tween()
+	fin_tw.tween_property(_hero_sprite, "position", target_pos + Vector2(24, -6), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await fin_tw.finished
+	AudioManager.play_sfx("shatter" if is_crit else "metal_ring")
+	_fx.slash(_monster_sprite.position + Vector2(-18, 12), Color(1, 1, 1), 124.0, 0.7, 0.26, 11.0)
+	_fx.burst(_monster_sprite.position, Color(1, 1, 1), 16, 380.0, 1.0)
+	_fx.ring(_monster_sprite.position, Color(1, 1, 1, 1), 190.0, 0.4, 6.0)
+	var crit_extra := int(round(float(dmg) * 0.25)) if is_crit else 0
+	if crit_extra > 0:
+		_hit_monster(crit_extra, false, true)
+	if is_crit:
+		_fx.big_text(Vector2(size.x * 0.5, size.y * 0.16), "暴击！", Color(1, 0.78, 0.3), 54)
+		_shake(15.0, 0.30)
+		_flash_screen(Color(1.0, 0.95, 0.75), 0.30, 0.27)
+	else:
+		_shake(7.0, 0.20)
+	await get_tree().create_timer(0.20).timeout
+	if monster_hp <= 0:
+		await _monster_defeat()
+		_finish(true)
+		return
+	# ⑤ 归位：跑图返回
 	_set_hero_texture(hero_meta["run"], int(hero_meta.get("run_frames", 8)))
 	_run_anim = true
 	_frame_t = 0.0
-	var tw2 := create_tween()
-	tw2.tween_property(_hero_sprite, "position", _hero_base_pos, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await tw2.finished
+	var ret_tw := create_tween()
+	ret_tw.tween_property(_hero_sprite, "position", _hero_base_pos, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_spawn_afterimages(_hero_sprite, 3, 0.22, accent)
+	await ret_tw.finished
 	_run_anim = false
 	_set_hero_texture(hero_meta["idle"], 1)
-	_hero_busy = false
 	_hero_sprite.position = _hero_base_pos
+	_hero_sprite.scale = _hero_base_scale
+	_hero_busy = false
+
+
+func _hit_monster(dmg: int, is_crit: bool, silent_number: bool = false) -> void:
+	monster_hp = max(0, monster_hp - dmg)
+	_update_hud()
+	if not silent_number:
+		_fx.damage(_monster_sprite.position + Vector2(0, -100), "-%d" % dmg, Color(1, 0.9, 0.5) if not is_crit else Color(1, 0.62, 0.22), is_crit)
+	else:
+		_fx.damage(_monster_sprite.position + Vector2(28, -128), "-%d" % dmg, Color(1, 0.75, 0.35), false)
+	# 受击：闪白 + 抖动 + 后退
+	_monster_busy = true
+	var mp := _monster_base_pos
+	_monster_sprite.modulate = Color(2.6, 2.6, 2.6, 1.0)
+	var twf := create_tween()
+	twf.tween_property(_monster_sprite, "modulate", Color(1, 1, 1, 1), 0.26)
+	var rec := create_tween().set_parallel(true)
+	rec.tween_property(_monster_sprite, "position", mp + Vector2(34 if is_crit else 22, -8), 0.07)
+	rec.tween_property(_monster_sprite, "rotation", 0.10 if not is_crit else 0.18, 0.07)
+	rec.chain().tween_property(_monster_sprite, "position", mp, 0.24).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	rec.chain().parallel().tween_property(_monster_sprite, "rotation", 0.0, 0.24)
+	get_tree().create_timer(0.13).timeout.connect(func(): _monster_busy = false)
+
+
+func _spawn_afterimages(src: Sprite2D, count: int, lifespan: float, tint: Color) -> void:
+	if src.texture == null:
+		return
+	for i in count:
+		var img := Sprite2D.new()
+		img.texture = src.texture
+		img.hframes = src.hframes
+		img.vframes = src.vframes
+		img.frame = src.frame
+		img.centered = true
+		img.scale = src.scale
+		img.rotation = src.rotation
+		img.position = src.position + Vector2(-14.0 * i, 0.0)
+		img.modulate = Color(tint.r, tint.g, tint.b, 0.42 - i * 0.05)
+		_world_root.add_child(img)
+		_world_root.move_child(img, _hero_sprite.get_index())
+		var tw := img.create_tween()
+		tw.tween_interval(0.04 * i)
+		tw.tween_property(img, "modulate:a", 0.0, lifespan)
+		tw.parallel().tween_property(img, "position:x", img.position.x - 46.0, lifespan)
+		tw.chain().tween_callback(img.queue_free)
 
 
 func _monster_attack() -> void:
 	_monster_busy = true
 	AudioManager.play_sfx("pounce")
-	var mp := _monster_sprite.position
-	var to := _hero_sprite.position + Vector2(96, 0)
+	var mp := _monster_base_pos
+	# ① 预警：后仰蓄势 + 眼睛发亮
+	var wind := create_tween().set_parallel(true)
+	wind.tween_property(_monster_sprite, "position", mp + Vector2(-34, -10), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wind.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.10, 0.16)
+	wind.tween_property(_monster_glow, "modulate:a", 0.85, 0.16)
+	_fx.ring(_monster_sprite.position, Color(1, 0.35, 0.4), 120.0, 0.3, 5.0)
+	await wind.finished
+	# ② 扑击
+	var to := _hero_sprite.position + Vector2(104, 0)
+	AudioManager.play_sfx("whoosh", 0.8)
 	var tw := create_tween()
-	tw.tween_property(_monster_sprite, "position", to, 0.17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_monster_sprite, "position", to, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_monster_sprite, "scale", _monster_base_scale * 0.94, 0.18)
 	await tw.finished
+	# ③ 命中：玩家换 hurt 图 + 后仰
 	_set_hero_texture(hero_meta["hurt"], 1)
 	hero_hp = max(0, hero_hp - 1)
 	_update_hud()
-	AudioManager.play_sfx("impact")
+	AudioManager.play_sfx("impact_crit")
 	AudioManager.play_voice(hero_meta["voice"], "hurt")
-	_fx.burst(_hero_sprite.position, Color(1, 0.42, 0.45), 20, 360.0)
-	_fx.damage(_hero_sprite.position + Vector2(0, -90), "-1", Color(1, 0.45, 0.45))
-	_shake(10.0, 0.26)
-	_flash_screen(Color(0.9, 0.1, 0.16), 0.34, 0.28)
-	await get_tree().create_timer(0.26).timeout
-	var tw2 := create_tween()
-	tw2.tween_property(_monster_sprite, "position", mp, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await tw2.finished
+	_fx.burst(_hero_sprite.position, Color(1, 0.42, 0.45), 26, 420.0, 1.15)
+	_fx.slash(_hero_sprite.position, Color(1, 0.35, 0.4), 110.0, 1.9, 0.26, 12.0)
+	_fx.damage(_hero_sprite.position + Vector2(0, -96), "-1", Color(1, 0.45, 0.45))
+	_shake(12.0, 0.28)
+	_flash_screen(Color(0.9, 0.1, 0.16), 0.36, 0.30)
+	var knock := create_tween()
+	knock.tween_property(_hero_sprite, "position", _hero_base_pos + Vector2(-52, -6), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	knock.parallel().tween_property(_hero_sprite, "rotation", -0.16, 0.10)
+	await knock.finished
+	await get_tree().create_timer(0.20).timeout
+	# ④ 怪物回位
+	var back := create_tween().set_parallel(true)
+	back.tween_property(_monster_sprite, "position", mp, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	back.tween_property(_monster_sprite, "scale", _monster_base_scale, 0.24)
+	back.tween_property(_monster_glow, "modulate:a", 0.48, 0.24)
+	# ⑤ 玩家回位并恢复待机
+	var hero_back := create_tween().set_parallel(true)
+	hero_back.tween_property(_hero_sprite, "position", _hero_base_pos, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	hero_back.tween_property(_hero_sprite, "rotation", 0.0, 0.26)
+	await back.finished
+	await hero_back.finished
 	_monster_busy = false
 	_set_hero_texture(hero_meta["idle"], 1)
 	_hero_sprite.position = _hero_base_pos
+	_hero_sprite.rotation = 0.0
 
 
 func _monster_defeat() -> void:
@@ -1107,9 +1227,13 @@ func _process(delta: float) -> void:
 	if _hero_sprite != null and not _hero_busy:
 		_hero_sprite.position.y = _hero_base_pos.y + sin(_t * 2.2) * 5.0
 		_hero_sprite.rotation = sin(_t * 1.5) * 0.012
+		var hb := 1.0 + 0.022 * sin(_t * 2.8)
+		_hero_sprite.scale = Vector2(_hero_base_scale.x * hb, _hero_base_scale.y / hb)
 	if _monster_sprite != null and not _monster_busy:
 		_monster_sprite.position.y = _monster_base_pos.y + sin(_t * 1.7 + 1.0) * 7.0
 		_monster_sprite.rotation = sin(_t * 1.1) * 0.01
+		var mb := 1.0 + 0.018 * sin(_t * 2.1 + 0.7)
+		_monster_sprite.scale = Vector2(_monster_base_scale.x * mb, _monster_base_scale.y / mb)
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.38 + 0.10 * sin(_t * 2.4)
 	if _monster_glow != null and not finished:

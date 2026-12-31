@@ -51,7 +51,7 @@ func _run() -> void:
 
 	# ---- 战斗：答对第一题 ----
 	main.switch_to("battle", {"stage": 0})
-	await _wait(0.8)
+	await _wait(2.4)
 	var battle = main.current_screen
 	_check(battle != null and battle.get_script().resource_path.ends_with("battle.gd"), "battle loaded")
 	_check(battle.questions.size() == 12, "battle has 12 questions")
@@ -65,13 +65,13 @@ func _run() -> void:
 		for i in targets.size():
 			battle._answer_values[i] = str(targets[i])
 		battle._on_submit()
-	await _wait(1.4)
+	await _wait(3.0)
 	_check(battle.correct_count == 1, "battle correct answer counted")
 	_check(battle.monster_hp < battle.monster_max_hp, "monster took damage")
 	_check(battle.ult_gauge >= 16.0, "ult gauge charged")
 
 	# ---- 战斗：答错一题 -> 解析弹窗 ----
-	await _wait(0.4)
+	await _wait(0.6)
 	var hp_before: int = int(battle.hero_hp)
 	var q1: Dictionary = battle.current_q
 	if str(q1.get("judge", {}).get("mode", "")) == "choice":
@@ -85,12 +85,12 @@ func _run() -> void:
 	else:
 		battle._answer_values[0] = "999999"
 		battle._on_submit()
-	await _wait(1.0)
+	await _wait(2.2)
 	# 关闭解析弹窗（寻找 layer 60 的 CanvasLayer）
 	for c in battle.get_children():
 		if c is CanvasLayer and c.layer == 60:
 			c.queue_free()
-	await _wait(0.6)
+	await _wait(0.8)
 	_check(battle.hero_hp == hp_before - 1, "wrong answer costs 1 heart")
 	_check(battle.combo == 0, "wrong answer resets combo")
 
@@ -100,7 +100,7 @@ func _run() -> void:
 	await _wait(0.2)
 	var hp_m: int = int(battle.monster_hp)
 	battle._on_ult_pressed()
-	await _wait(5.2)
+	await _wait(6.5)
 	_check(battle.monster_hp < hp_m, "ult dealt damage")
 	_check(battle.ult_gauge < 100.0, "ult gauge consumed")
 

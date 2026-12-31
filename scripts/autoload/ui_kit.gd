@@ -15,9 +15,15 @@ const BLUE := Color(0.376, 0.647, 0.980)
 const GREEN := Color(0.290, 0.871, 0.502)
 const PURPLE := Color(0.753, 0.518, 0.988)
 
+const FONT_SCALE := 1.28
+
 static var _font: Font = null
 static var _tex_cache: Dictionary = {}
 static var _dot_cache: Dictionary = {}
+
+
+static func fs(size: int) -> int:
+	return int(round(float(size) * FONT_SCALE))
 
 
 static func font() -> Font:
@@ -58,7 +64,7 @@ static func label(text: String, size: int = 18, color: Color = TEXT, wrap: bool 
 	l.text = text
 	var ls := LabelSettings.new()
 	ls.font = font()
-	ls.font_size = size
+	ls.font_size = fs(size)
 	ls.font_color = color
 	l.label_settings = ls
 	if wrap:
@@ -71,7 +77,7 @@ static func title(text: String, size: int = 34, color: Color = TEXT) -> Label:
 	var l := label(text, size, color)
 	var ls := LabelSettings.new()
 	ls.font = font()
-	ls.font_size = size
+	ls.font_size = fs(size)
 	ls.font_color = color
 	ls.outline_size = 8
 	ls.outline_color = Color(0.0, 0.0, 0.0, 0.55)
@@ -89,7 +95,7 @@ static func button(text: String, accent: Color = TEAL, filled: bool = false, fon
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0, min_h)
 	b.add_theme_font_override("font", font())
-	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_font_size_override("font_size", fs(font_size))
 	var normal: StyleBoxFlat
 	var hover: StyleBoxFlat
 	var pressed: StyleBoxFlat
@@ -119,8 +125,13 @@ static func button(text: String, accent: Color = TEAL, filled: bool = false, fon
 			_scale_to(b, 1.035, 0.10)
 	)
 	b.mouse_exited.connect(func(): _scale_to(b, 1.0, 0.10))
-	b.button_down.connect(func(): _scale_to(b, 0.97, 0.06))
-	b.button_up.connect(func(): _scale_to(b, 1.0, 0.08))
+	b.button_down.connect(func():
+		_scale_to(b, 0.94, 0.05)
+		AudioManager.play_sfx("click", randf_range(0.96, 1.06))
+		if GameState.haptics_enabled:
+			Input.vibrate_handheld(8)
+	)
+	b.button_up.connect(func(): _scale_to(b, 1.0, 0.12))
 	return b
 
 
@@ -130,6 +141,71 @@ static func _scale_to(c: Control, s: float, dur: float) -> void:
 	c.pivot_offset = c.size * 0.5
 	var tw := c.create_tween()
 	tw.tween_property(c, "scale", Vector2(s, s), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+static func pop(c: Control, amount: float = 1.12) -> void:
+	if not is_instance_valid(c):
+		return
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(amount, amount), 0.06)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+static func ripple(btn: BaseButton, accent: Color = TEAL) -> void:
+	if not is_instance_valid(btn) or btn.size.x <= 1.0:
+		return
+	var dot := TextureRect.new()
+	dot.texture = dot_tex(accent)
+	dot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dot.stretch_mode = TextureRect.STRETCH_SCALE
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var start_size := 18.0
+	dot.size = Vector2(start_size, start_size)
+	dot.position = btn.size * 0.5 - Vector2(start_size, start_size) * 0.5
+	dot.modulate = Color(1, 1, 1, 0.85)
+	btn.add_child(dot)
+	var end_size := btn.size * 1.5
+	var tw := dot.create_tween().set_parallel(true)
+	tw.tween_property(dot, "size", end_size, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(dot, "position", btn.size * 0.5 - end_size * 0.5, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(dot, "modulate:a", 0.0, 0.28)
+	tw.chain().tween_callback(dot.queue_free)
+
+
+static func tap_feedback(b: BaseButton, accent: Color = TEAL, with_ripple: bool = true) -> void:
+	b.button_down.connect(func():
+		if b.disabled:
+			return
+		_scale_to(b, 0.92, 0.05)
+		AudioManager.play_sfx("click", randf_range(0.96, 1.06))
+		if GameState.haptics_enabled:
+			Input.vibrate_handheld(8)
+		if with_ripple:
+			ripple(b, accent)
+	)
+	b.button_up.connect(func(): _scale_to(b, 1.0, 0.12))
+
+
+static func key_button(text: String, accent: Color = Color(0.75, 0.86, 1.0), font_size: int = 20, min_h: int = 46) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.custom_minimum_size = Vector2(0, min_h)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_override("font", font())
+	b.add_theme_font_size_override("font_size", fs(font_size))
+	b.add_theme_stylebox_override("normal", sb(Color(0.085, 0.125, 0.205, 0.95), 12, Color(1, 1, 1, 0.09), 1, 2))
+	b.add_theme_stylebox_override("hover", sb(Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.98), 12, Color(accent.r, accent.g, accent.b, 0.75), 1, 2))
+	b.add_theme_stylebox_override("pressed", sb(Color(accent.r, accent.g, accent.b, 0.42), 12, accent, 2, 2))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(0.93, 0.96, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	tap_feedback(b, accent, true)
+	return b
 
 
 static func clickable(c: Control, cb: Callable, hover_scale: float = 1.02) -> void:
@@ -293,8 +369,8 @@ static func rich(text: String, size: int = 18, color: Color = TEXT, min_h: float
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
 	r.add_theme_font_override("normal_font", font())
 	r.add_theme_font_override("bold_font", font())
-	r.add_theme_font_size_override("normal_font_size", size)
-	r.add_theme_font_size_override("bold_font_size", size)
+	r.add_theme_font_size_override("normal_font_size", fs(size))
+	r.add_theme_font_size_override("bold_font_size", fs(size))
 	r.add_theme_color_override("default_color", color)
 	r.add_theme_constant_override("line_separation", 6)
 	if min_h > 0.0:

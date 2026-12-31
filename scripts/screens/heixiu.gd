@@ -42,6 +42,7 @@ var _combo_label: Label
 var _pos_label: Label
 var _lap_info: Label
 var _question_no_label: Label
+var _feedback_panel: Control
 
 
 func _ready() -> void:
@@ -106,14 +107,14 @@ func _build() -> void:
 	_pos_label = UIKit.label("第 1 格 · 起点", 17, UIKit.TEAL)
 	_pos_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lhead.add_child(_pos_label)
-	_lap_info = UIKit.label("答对前进 1 格 · 连击≥3 前进 2 格 · 答错/超时退 1 格", 13, UIKit.MUTED)
+	_lap_info = UIKit.label("答对 +1 格 · 连击≥3 +2 格 · 错/超时 -1 格", 13, UIKit.MUTED)
 	lhead.add_child(_lap_info)
 	var board_center := CenterContainer.new()
 	board_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.add_child(board_center)
 	_board = Control.new()
-	_board.custom_minimum_size = Vector2(520, 520)
+	_board.custom_minimum_size = Vector2(460, 460)
 	board_center.add_child(_board)
 	_board.resized.connect(_layout_board)
 	# 16 个格子
@@ -166,9 +167,9 @@ func _build() -> void:
 
 	# 右：口算面板
 	var right := UIKit.panel(Color(0.035, 0.062, 0.115, 0.94), 26, Color(1, 1, 1, 0.10), 1, 20)
-	right.custom_minimum_size = Vector2(480, 0)
+	right.custom_minimum_size = Vector2(520, 0)
 	body.add_child(right)
-	var rv := UIKit.vbox(8)
+	var rv := UIKit.vbox(4)
 	right.add_child(rv)
 	var rhead := UIKit.hbox(8)
 	rv.add_child(rhead)
@@ -182,45 +183,30 @@ func _build() -> void:
 	# 题型
 	_kind_label = UIKit.label("进位加", 13, UIKit.GOLD)
 	rv.add_child(_kind_label)
-	_expr_label = UIKit.title("", 48, UIKit.TEXT)
+	_expr_label = UIKit.title("", 44, UIKit.TEXT)
 	_expr_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_expr_label.custom_minimum_size = Vector2(0, 70)
+	_expr_label.custom_minimum_size = Vector2(0, 64)
 	rv.add_child(_expr_label)
 	var ans_panel := UIKit.panel(Color(0.055, 0.09, 0.15, 0.95), 16, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.35), 1, 6)
-	ans_panel.custom_minimum_size = Vector2(0, 52)
+	ans_panel.custom_minimum_size = Vector2(0, 50)
 	rv.add_child(ans_panel)
-	_answer_label = UIKit.label("?", 34, UIKit.TEAL)
+	_answer_label = UIKit.label("?", 32, UIKit.TEAL)
 	_answer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_answer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ans_panel.add_child(_answer_label)
 	_reward_label = UIKit.label("", 15, UIKit.GREEN)
 	_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_reward_label.custom_minimum_size = Vector2(0, 22)
+	_reward_label.custom_minimum_size = Vector2(0, 20)
 	rv.add_child(_reward_label)
 	# 键盘
 	var pad := GridContainer.new()
 	pad.columns = 3
-	pad.add_theme_constant_override("h_separation", 8)
-	pad.add_theme_constant_override("v_separation", 8)
+	pad.add_theme_constant_override("h_separation", 7)
+	pad.add_theme_constant_override("v_separation", 6)
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(pad)
 	for k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "清空", "0", "退格"]:
-		var kb := Button.new()
-		kb.text = k
-		kb.focus_mode = Control.FOCUS_NONE
-		kb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		kb.custom_minimum_size = Vector2(0, 46)
-		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		kb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		kb.add_theme_font_override("font", UIKit.font())
-		kb.add_theme_font_size_override("font_size", 21 if k.length() == 1 else 16)
-		kb.add_theme_stylebox_override("normal", UIKit.sb(Color(0.08, 0.125, 0.205, 0.95), 12, Color(1, 1, 1, 0.08), 1, 4))
-		kb.add_theme_stylebox_override("hover", UIKit.sb(Color(0.13, 0.20, 0.31, 1.0), 12, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.65), 1, 4))
-		kb.add_theme_stylebox_override("pressed", UIKit.sb(Color(0.16, 0.25, 0.36, 1.0), 12, UIKit.TEAL, 1, 4))
-		kb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		kb.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
-		kb.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-		kb.add_theme_color_override("font_pressed_color", UIKit.TEAL)
+		var kb := UIKit.key_button(k, UIKit.TEAL, 25 if k.length() == 1 else 17, 42)
 		if k == "清空":
 			kb.pressed.connect(func(): _press_key("clear"))
 		elif k == "退格":
@@ -228,13 +214,38 @@ func _build() -> void:
 		else:
 			kb.pressed.connect(func(): _press_key(k))
 		pad.add_child(kb)
-	var ok_btn := UIKit.button("确认", UIKit.TEAL, true, 20, 48)
+	var ok_btn := UIKit.button("确认", UIKit.TEAL, true, 19, 50)
 	ok_btn.pressed.connect(_submit)
 	rv.add_child(ok_btn)
+	# 反馈浮层：普通 Control 承载，不影响右侧面板的最小尺寸
+	var fb := Control.new()
+	right.add_child(fb)
+	fb.anchor_left = 0.0
+	fb.anchor_right = 1.0
+	fb.anchor_top = 1.0
+	fb.anchor_bottom = 1.0
+	fb.offset_left = 16
+	fb.offset_right = -16
+	fb.offset_top = -108
+	fb.offset_bottom = -12
+	fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fb.visible = false
+	var fb_bg := Panel.new()
+	fb.add_child(fb_bg)
+	fb_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fb_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fb_bg.add_theme_stylebox_override("panel", UIKit.sb(Color(0.10, 0.07, 0.03, 0.97), 16, Color(UIKit.GOLD.r, UIKit.GOLD.g, UIKit.GOLD.b, 0.65), 2, 10))
 	_feedback_label = UIKit.label("", 14, UIKit.GOLD, true)
-	_feedback_label.visible = false
-	_feedback_label.custom_minimum_size = Vector2(0, 40)
-	rv.add_child(_feedback_label)
+	_feedback_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback_label.clip_text = false
+	_feedback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	fb.add_child(_feedback_label)
+	_feedback_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_feedback_label.offset_left = 12
+	_feedback_label.offset_right = -12
+	_feedback_label.offset_top = 8
+	_feedback_label.offset_bottom = -8
+	_feedback_panel = fb
 
 
 func _top_stat(caption: String, value: String, color: Color) -> Array:
@@ -319,6 +330,8 @@ func _new_problem() -> void:
 	_answer_label.text = "?"
 	_answer_label.label_settings.font_color = UIKit.TEAL
 	_feedback_label.visible = false
+	if _feedback_panel != null:
+		_feedback_panel.visible = false
 	_question_no_label.text = "心算挑战 · 第 %d 题" % (correct_total + wrong_total + 1)
 	_timer_bar.max_value = TIME_LIMIT
 	_timer_bar.value = TIME_LIMIT
@@ -444,10 +457,12 @@ func _on_wrong(timeout: bool) -> void:
 	var head := "时间到！" if timeout else "答错了！"
 	_feedback_label.text = "%s正确答案是 %d%s\n%s" % [head, int(problem["answer"]), deduct_txt, str(problem["tip"])]
 	_feedback_label.visible = true
+	_feedback_panel.visible = true
 	_answer_label.text = str(problem["answer"])
 	_answer_label.label_settings.font_color = UIKit.ROSE
 	GameState.save_game()
 	await get_tree().create_timer(3.2).timeout
+	_feedback_panel.visible = false
 	_new_problem()
 
 

@@ -2,40 +2,41 @@
 
 《罗小黑战记2》题材的数学动作 RPG 学习游戏。本工程基于《数学思维探险营 Godot 素材包 V5.0》的 49 张图片、41 条音频与 396 道题库，在 **Godot 4.8** 中重写为完整可运行、可导出安卓 APK 的工程。
 
-仓库：<https://github.com/wangyzh06/math-adventure-godot>（私有仓库；因素材版权原因未公开，可按需调整可见性）
-
 ## 交付物
 
-| 内容 | 位置 |
+| 内容 | 路径 |
 |---|---|
-| 安卓安装包（arm64-v8a，已签名） | [GitHub Releases · v1.0.0](https://github.com/wangyzh06/math-adventure-godot/releases/tag/v1.0.0) |
+| 安卓安装包（arm64-v8a，已签名） | `build/MathAdventureCamp.apk` |
 | 工程入口 | `project.godot` |
 | 主场景 | `main.tscn` |
 | 安卓导出预设 | `export_presets.cfg` |
-| 界面预览 | `screenshots/` |
+| 签名密钥 | `android/release.keystore`、`android/debug.keystore` |
 
 - 包名：`com.mathcamp.adventure`
 - 版本：`1.0.0`（versionCode 1）
 - minSdk 24（Android 7.0）/ targetSdk 36
 - 仅包含 `arm64-v8a` 原生库（现代安卓手机）
 - 已启用 VIBRATE 权限（答对/答错震动反馈）
-- 签名密钥不随仓库分发；重新导出前请生成自己的密钥并填写到 `export_presets.cfg`（见下文）
-
-## 界面预览
-
-![主菜单](screenshots/01_menu.png)
-![战斗界面](screenshots/03_battle.png)
-![奥义演出](screenshots/05_ult.png)
-![嘿咻战记](screenshots/07_heixiu.png)
-![角色殿堂](screenshots/10_heroes.png)
 
 ## 相比旧版 Flutter/Flame 的改进
 
+### 字体与可读性
+- 全局字号基准放大 **28%**（`UIKit.FONT_SCALE = 1.28`），所有标签、按钮、标题、富文本统一走 `UIKit.fs()`，避免零星补丁式调大。
+- 手机小屏下 18px 起的主要正文、26px 以上的按钮文字，选择题选项 104px 高、键盘键 42–46px 高，触控目标远大于安卓 48dp 建议下限。
+- 自动化审计覆盖 14 个界面状态：0 处布局溢出、0 处零尺寸控件、0 处文字被截断。
+
+### 按键反馈
+- 所有数字键 / 运算符键统一用 `UIKit.key_button()`：按下缩放至 0.92、青色波纹扩散、`click` 音效（随机音高）、安卓震动 8ms。
+- 选择题选项、确认作答、清空、功能按钮同样带缩放 + 波纹 + 音效。
+- 答对/答错额外区分震动时长（18ms / 38ms），嘿咻战记 14ms / 32ms。
+
 ### 动画
-- 角色待机呼吸、轻微摇摆、光晕脉动；突进时使用素材包中的 **8 帧横向跑图**（`hframes = 8`，18fps 逐帧播放）。
-- 出招连段：跑图突进 → 攻击/飞踢定格 → 斩击弧光 → 怪物受击闪白 + 击退回弹 → 跑图返回。
-- 怪物待机悬浮呼吸；反击时前扑、玩家受击换 hurt 图并红屏闪烁。
-- 主菜单/角色殿堂的角色立绘悬浮动画；萤火/灵气粒子氛围。
+- **主菜单与角色殿堂的角色改成了持续播放的 8 帧跑图动画**（`HeroAnim` 控件，10fps 循环 + 呼吸缩放），不再是静态立绘。
+- 战斗入场演出：角色从画面外跑入、首领淡入滑入并摆正、锁定音效 + 「战斗开始！」大字。
+- 出招五段连段：**蓄力压低身形 → 5 层残影突进 → 踢击命中 → 后撤半步接第二段斩击 → 跑图归位**；暴击额外追加 25% 追击伤害与白闪。
+- 怪物受击：闪白、后退抖动、弹性回弹；反击：后仰蓄势 + 光晕暴涨预警 → 扑击 → 玩家换 hurt 图击退后仰 → 双方归位。
+- 待机时角色与首领都有呼吸缩放（横向拉伸、纵向压缩交替）与轻微摇摆。
+- 主菜单/角色殿堂萤火与灵气粒子氛围。
 
 ### 特效
 - 3.85 秒六段式奥义演出：暗场蓄力 → 奥义高潮原画滑入 → 奥义名/台词 → 径向色散冲击波（`shockwave.gdshader`，由 `shockwave.frag` 移植）→ 闪白 → 收束。
@@ -123,16 +124,6 @@ godot --path . --rendering-driver opengl3 res://scripts/tests/shots.tscn
 
 前置条件：Godot 4.8 导出模板（`%APPDATA%\Godot\export_templates\4.8.stable\` 下含 `android_debug.apk`、`android_release.apk`、`version.txt`）、Android SDK（platform-tools、platforms/android-36、build-tools/36.1.0）、JDK 17+（本机使用 21）。
 
-签名密钥需要自己生成（仓库中不含密钥）：
-
-```powershell
-keytool -genkeypair -v -keystore android/release.keystore -alias mathadventure `
-  -keyalg RSA -keysize 2048 -validity 10000 -storepass <你的密码> -keypass <你的密码> `
-  -dname "CN=Math Adventure Camp, OU=GameDev, O=MathCamp, L=Shanghai, S=Shanghai, C=CN"
-```
-
-然后在 `export_presets.cfg` 的 `[preset.0.options]` 中填写 `keystore/release`、`keystore/release_user`、`keystore/release_password`（调试密钥同理，可在 Godot 编辑器设置中配置默认 debug keystore）。
-
 ```powershell
 $env:ANDROID_HOME = "D:\py_process\tools\android-sdk"
 $env:JAVA_HOME = "C:\Program Files\Android\openjdk\jdk-21.0.8"
@@ -140,6 +131,10 @@ godot --headless --path . --export-release "Android" "build/MathAdventureCamp.ap
 ```
 
 导出预设使用 `gradle_build/use_gradle_build=false`（预编译模板 + apksigner 签名），不依赖 Gradle 网络下载；`exclude_filter="scripts/tests/*"` 已排除测试脚本。
+
+签名信息（本地开发用，正式发布请替换为自己的密钥）：
+- release：`android/release.keystore`，别名 `mathadventure`
+- debug：`android/debug.keystore`，别名 `androiddebugkey`
 
 ## 已知边界
 

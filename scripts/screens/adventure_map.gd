@@ -98,10 +98,10 @@ func _build() -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.custom_minimum_size = Vector2(0, 56)
+		b.custom_minimum_size = Vector2(0, 64)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_override("font", UIKit.font())
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", UIKit.fs(15))
 		b.pressed.connect(func(): _select_world(w))
 		tabs.add_child(b)
 		_world_buttons[w] = b
@@ -153,7 +153,7 @@ func _build() -> void:
 	_area.add_child(_world_badge)
 	_world_badge.position = Vector2(28, 64)
 	_world_desc = UIKit.label("", 14, Color(0.78, 0.86, 0.95), true)
-	_world_desc.size = Vector2(440, 44)
+	_world_desc.size = Vector2(440, 66)
 	_area.add_child(_world_desc)
 	_world_desc.position = Vector2(28, 88)
 
@@ -164,14 +164,14 @@ func _build() -> void:
 
 	# 右：关卡详情
 	var right := UIKit.panel(Color(0.04, 0.068, 0.12, 0.88), 24, Color(1, 1, 1, 0.10), 1, 20)
-	right.custom_minimum_size = Vector2(320, 0)
+	right.custom_minimum_size = Vector2(360, 0)
 	body.add_child(right)
 	var rv := UIKit.vbox(6)
 	right.add_child(rv)
 	_info_index = UIKit.label("第 1 关 · 初阵", 18, UIKit.TEAL)
 	rv.add_child(_info_index)
 	_info_title = UIKit.label("", 22, UIKit.TEXT, true)
-	_info_title.custom_minimum_size = Vector2(0, 50)
+	_info_title.custom_minimum_size = Vector2(0, 58)
 	rv.add_child(_info_title)
 	_info_stars = UIKit.label("☆☆☆", 28, UIKit.GOLD)
 	rv.add_child(_info_stars)
@@ -179,7 +179,7 @@ func _build() -> void:
 	rv.add_child(_info_meta)
 	_info_best = UIKit.label("历史最佳：尚未通关", 14, UIKit.MUTED)
 	rv.add_child(_info_best)
-	_start_btn = UIKit.button("开始挑战", UIKit.TEAL, true, 19, 50)
+	_start_btn = UIKit.button("开始挑战", UIKit.TEAL, true, 19, 56)
 	_start_btn.pressed.connect(_on_start)
 	rv.add_child(_start_btn)
 	rv.add_child(UIKit.divider())
@@ -192,10 +192,6 @@ func _build() -> void:
 	chest_head.add_child(_world_stars_label)
 	_milestone_box = UIKit.vbox(8)
 	rv.add_child(_milestone_box)
-	rv.add_child(UIKit.spacer(0, 2))
-	var tip := UIKit.label("每关 12 题，答对出招，答错受击。集齐 3★ / 6★ / 9★ 可开星图宝箱。", 13, Color(0.62, 0.70, 0.80), true)
-	tip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rv.add_child(tip)
 
 
 func _cur_pill(caption: String, color: Color) -> Array:
@@ -278,7 +274,7 @@ func _rebuild_nodes() -> void:
 		b.custom_minimum_size = Vector2(88, 88)
 		b.size = Vector2(88, 88)
 		b.add_theme_font_override("font", UIKit.font())
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", UIKit.fs(15))
 		var unlocked := GameState.is_stage_unlocked(idx)
 		var stars := int(GameState.stage_stars.get(str(st["id"]), 0))
 		var bg := Color(0.045, 0.075, 0.13, 0.94)
@@ -302,8 +298,8 @@ func _rebuild_nodes() -> void:
 		# 星星
 		var star_l := UIKit.label(_stars_text(stars, 3), 13, UIKit.GOLD if stars > 0 else Color(0.45, 0.52, 0.62))
 		star_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		star_l.size = Vector2(88, 18)
-		star_l.position = Vector2(0, 74)
+		star_l.size = Vector2(88, 22)
+		star_l.position = Vector2(0, 70)
 		star_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(star_l)
 		_node_buttons.append(b)
@@ -320,7 +316,7 @@ func _layout_nodes() -> void:
 	var n := w_stages.size()
 	if n == 0:
 		return
-	var margin_x := 70.0
+	var margin_x := 50.0
 	var pts: Array = []
 	var node_size := 88.0
 	for i in n:
@@ -426,8 +422,8 @@ func _refresh_world_panel() -> void:
 		var lbl := UIKit.label("%d★ 宝箱" % th, 15, UIKit.GOLD if reached else UIKit.MUTED)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(lbl)
-		var btn := UIKit.button("已领取" if claimed else ("领取" if reached else "未达成"), UIKit.GOLD, reached and not claimed, 13, 34)
-		btn.custom_minimum_size = Vector2(88, 34)
+		var btn := UIKit.button("已领取" if claimed else ("领取" if reached else "未达成"), UIKit.GOLD, reached and not claimed, 13, 40)
+		btn.custom_minimum_size = Vector2(100, 40)
 		btn.disabled = claimed or not reached
 		btn.pressed.connect(func():
 			if GameState.claim_world_chest(world, th):

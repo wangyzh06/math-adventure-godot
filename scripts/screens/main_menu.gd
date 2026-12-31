@@ -8,7 +8,7 @@ var args: Dictionary = {}
 
 var _t := 0.0
 var _hero_stage: Control
-var _hero_sprite: TextureRect
+var _hero_sprite: HeroAnim
 var _hero_glow: TextureRect
 var _hero_name: Label
 var _hero_title: Label
@@ -64,7 +64,7 @@ func _build() -> void:
 	var root := UIKit.margin(54, 30, 54, 24)
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var page := UIKit.vbox(14)
+	var page := UIKit.vbox(11)
 	root.add_child(page)
 
 	# ---------- 顶栏 ----------
@@ -127,12 +127,11 @@ func _build() -> void:
 	_hero_glow.size = Vector2(260, 286)
 	_hero_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_stage.add_child(_hero_glow)
-	_hero_sprite = TextureRect.new()
-	_hero_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_hero_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hero_sprite = HeroAnim.new()
 	_hero_sprite.position = Vector2(6, 2)
 	_hero_sprite.size = Vector2(240, 282)
 	_hero_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_sprite.pivot_offset = Vector2(120, 141)
 	_hero_stage.add_child(_hero_sprite)
 
 	var hero_info := UIKit.vbox(8)
@@ -222,11 +221,11 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	s.content_margin_top = 14
 	s.content_margin_bottom = 14
 	p.add_theme_stylebox_override("panel", s)
-	p.custom_minimum_size = Vector2(0, 108)
+	p.custom_minimum_size = Vector2(0, 110)
 	var row := UIKit.hbox(16)
 	p.add_child(row)
 	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 20, Color(accent.r, accent.g, accent.b, 0.5), 1, 0)
-	badge.custom_minimum_size = Vector2(66, 66)
+	badge.custom_minimum_size = Vector2(72, 72)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(badge)
 	var glyph_l := UIKit.label(glyph, 32, accent.lightened(0.2))
@@ -249,7 +248,7 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 func _mini_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
 	var p := UIKit.panel(Color(0.045, 0.075, 0.135, 0.80), 20, Color(accent.r, accent.g, accent.b, 0.22), 1, 14)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(0, 92)
+	p.custom_minimum_size = Vector2(0, 90)
 	var row := UIKit.hbox(10)
 	p.add_child(row)
 	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 14, Color(accent.r, accent.g, accent.b, 0.4), 1, 0)
@@ -277,7 +276,7 @@ func _refresh() -> void:
 	var hero_key := GameState.hero_key
 	var meta: Dictionary = GameData.hero(hero_key)
 	var st: Dictionary = GameState.hero_stats(hero_key)
-	_hero_sprite.texture = UIKit.tex(meta["idle"])
+	_hero_sprite.set_sheet(UIKit.tex(meta["run"]), int(meta.get("run_frames", 8)), true, 10.0)
 	_hero_glow.texture = UIKit.dot_tex(meta["accent"])
 	_hero_glow.modulate = Color(1, 1, 1, 0.45)
 	_hero_name.text = str(meta["name"])
@@ -308,6 +307,8 @@ func _process(delta: float) -> void:
 	if _hero_sprite != null:
 		_hero_sprite.position.y = 2.0 + sin(_t * 2.0) * 6.0
 		_hero_sprite.rotation = sin(_t * 1.4) * 0.018
+		var breathe := 1.0 + 0.018 * sin(_t * 2.6)
+		_hero_sprite.scale = Vector2(breathe, breathe)
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
 	if _bg != null:

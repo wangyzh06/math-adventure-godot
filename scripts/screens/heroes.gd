@@ -8,7 +8,7 @@ var args: Dictionary = {}
 var _view_key := "xiaohei_human"
 var _t := 0.0
 var _stage: Control
-var _sprite: TextureRect
+var _sprite: HeroAnim
 var _glow: TextureRect
 var _name_l: Label
 var _title_l: Label
@@ -83,7 +83,7 @@ func _build() -> void:
 	var lv := UIKit.vbox(8)
 	left.add_child(lv)
 	_stage = Control.new()
-	_stage.custom_minimum_size = Vector2(0, 292)
+	_stage.custom_minimum_size = Vector2(0, 250)
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.clip_contents = true
 	lv.add_child(_stage)
@@ -93,9 +93,7 @@ func _build() -> void:
 	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_glow.modulate = Color(1, 1, 1, 0.4)
 	_stage.add_child(_glow)
-	_sprite = TextureRect.new()
-	_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sprite = HeroAnim.new()
 	_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_sprite)
 	_stage.resized.connect(_layout_stage)
@@ -114,7 +112,7 @@ func _build() -> void:
 
 	# 右：选择与操作
 	var right := UIKit.vbox(10)
-	right.custom_minimum_size = Vector2(540, 0)
+	right.custom_minimum_size = Vector2(600, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
 	_selector = UIKit.hbox(8)
@@ -185,7 +183,7 @@ func _rebuild() -> void:
 	var meta: Dictionary = GameData.hero(key)
 	var st: Dictionary = GameState.hero_stats(key)
 	var accent: Color = meta["accent"]
-	_sprite.texture = UIKit.tex(meta["idle"])
+	_sprite.set_sheet(UIKit.tex(meta["run"]), int(meta.get("run_frames", 8)), true, 10.0)
 	_glow.texture = UIKit.dot_tex(accent)
 	_name_l.text = str(meta["name"])
 	_name_l.label_settings.font_color = UIKit.TEXT
@@ -217,10 +215,10 @@ func _rebuild() -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.custom_minimum_size = Vector2(0, 92)
+		b.custom_minimum_size = Vector2(0, 96)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_override("font", UIKit.font())
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", UIKit.fs(14))
 		if is_unlocked:
 			b.text = "%s\nLv.%d · %d★" % [m["short"], hs["level"], hs["stars"]]
 		else:
@@ -243,7 +241,7 @@ func _rebuild() -> void:
 	for c in _action_row.get_children():
 		c.queue_free()
 	if not unlocked:
-		var ub := UIKit.button("解锁 · %d 积分" % int(meta["cost"]), UIKit.GOLD, true, 17, 50)
+		var ub := UIKit.button("解锁 · %d 积分" % int(meta["cost"]), UIKit.GOLD, true, 17, 54)
 		ub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ub.pressed.connect(func():
 			if GameState.unlock_hero(key):
@@ -257,12 +255,12 @@ func _rebuild() -> void:
 		_action_row.add_child(price_l)
 	else:
 		if GameState.hero_key == key:
-			var on_btn := UIKit.button("当前上阵", UIKit.TEAL, false, 15, 48)
+			var on_btn := UIKit.button("当前上阵", UIKit.TEAL, false, 15, 52)
 			on_btn.disabled = true
 			on_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_action_row.add_child(on_btn)
 		else:
-			var sel_btn := UIKit.button("上阵", UIKit.TEAL, true, 15, 48)
+			var sel_btn := UIKit.button("上阵", UIKit.TEAL, true, 15, 52)
 			sel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			sel_btn.pressed.connect(func():
 				if GameState.select_hero(key):
@@ -271,7 +269,7 @@ func _rebuild() -> void:
 			)
 			_action_row.add_child(sel_btn)
 		var lv_cost := GameState.hero_level_cost(key)
-		var lv_btn := UIKit.button("升级 · %d 金币+1灵果" % lv_cost, UIKit.GOLD, false, 13, 48)
+		var lv_btn := UIKit.button("升级 · %d 金币+1灵果" % lv_cost, UIKit.GOLD, false, 13, 52)
 		lv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lv_btn.pressed.connect(func():
 			if GameState.level_up_hero(key):
@@ -279,7 +277,7 @@ func _rebuild() -> void:
 		)
 		_action_row.add_child(lv_btn)
 		var star_cost := GameState.hero_star_cost(key)
-		var st_btn := UIKit.button("升星 · %d 碎片+%d 金币" % [star_cost, 100 * int(st["stars"])], UIKit.PURPLE, false, 13, 48)
+		var st_btn := UIKit.button("升星 · %d 碎片+%d 金币" % [star_cost, 100 * int(st["stars"])], UIKit.PURPLE, false, 13, 52)
 		st_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		st_btn.disabled = int(st["stars"]) >= GameState.MAX_STARS
 		st_btn.pressed.connect(func():
@@ -384,5 +382,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _sprite != null:
 		_sprite.position.y = (_stage.size.y - _sprite.size.y) * 0.5 + sin(_t * 2.0) * 5.0
+		var breathe := 1.0 + 0.016 * sin(_t * 2.6)
+		_sprite.scale = Vector2(breathe, breathe)
 	if _glow != null:
 		_glow.modulate.a = 0.36 + 0.12 * sin(_t * 2.2)

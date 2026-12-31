@@ -142,7 +142,7 @@ func _build() -> void:
 
 func _res_pill(caption: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.75), 999, Color(color.r, color.g, color.b, 0.3), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 10
 	s.content_margin_right = 12
 	s.content_margin_top = 5
@@ -334,7 +334,7 @@ func _gear_stat_text(g: Dictionary) -> String:
 
 func _open_gear_picker(slot: String) -> void:
 	var slot_name: String = GameData.GEAR_SLOT_NAMES[slot]
-	var shell := UIKit.modal_shell(self, "选择%s" % slot_name, 640)
+	var shell := UIKit.modal_shell(self, "选择%s" % slot_name, 640, 0.72, "gear_picker")
 	var body: VBoxContainer = shell["body"]
 	var equipped := str(GameState.equipped_gear.get(slot, ""))
 	var any := false

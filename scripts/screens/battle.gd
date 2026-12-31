@@ -118,14 +118,11 @@ func _hero_home_pos() -> Vector2:
 
 
 func _set_letterbox(show_bars: bool, dur: float = 0.24) -> void:
-	if _bar_top == null or _bar_bot == null:
-		return
-	var bh := size.y * 0.075
-	_bar_top.size = Vector2(size.x, bh)
-	_bar_bot.size = Vector2(size.x, bh)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_bar_top, "position:y", 0.0 if show_bars else -bh, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_bar_bot, "position:y", (size.y - bh) if show_bars else size.y, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	## 已按需求去掉上下黑边：保留函数签名供调用点使用，不再绘制任何黑条。
+	if _bar_top != null:
+		_bar_top.visible = false
+	if _bar_bot != null:
+		_bar_bot.visible = false
 
 
 func _cam_focus(zoom: float, pan: Vector2) -> void:
@@ -277,13 +274,15 @@ func _build() -> void:
 	fx_layer.layer = 25
 	add_child(fx_layer)
 	_bar_top = ColorRect.new()
-	_bar_top.color = Color(0.0, 0.0, 0.0, 0.96)
+	_bar_top.color = Color(0.0, 0.0, 0.0, 0.0)
+	_bar_top.visible = false
 	_bar_top.position = Vector2(0, -80)
 	_bar_top.size = Vector2(1280, 60)
 	_bar_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx_layer.add_child(_bar_top)
 	_bar_bot = ColorRect.new()
-	_bar_bot.color = Color(0.0, 0.0, 0.0, 0.96)
+	_bar_bot.color = Color(0.0, 0.0, 0.0, 0.0)
+	_bar_bot.visible = false
 	_bar_bot.position = Vector2(0, 800)
 	_bar_bot.size = Vector2(1280, 60)
 	_bar_bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -333,7 +332,7 @@ func _build() -> void:
 
 	# 首领血条
 	var mon_panel := UIKit.panel(Color(0.03, 0.05, 0.09, 0.78), 18, Color(mglow.r, mglow.g, mglow.b, 0.42), 1, 0)
-	var mps: StyleBoxFlat = mon_panel.get_theme_stylebox("panel").duplicate()
+	var mps: StyleBox = mon_panel.get_theme_stylebox("panel").duplicate()
 	mps.content_margin_left = 16
 	mps.content_margin_right = 16
 	mps.content_margin_top = 8
@@ -359,7 +358,7 @@ func _build() -> void:
 	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(right_col)
 	var combo_panel := UIKit.panel(Color(0.03, 0.05, 0.09, 0.78), 14, Color(UIKit.GOLD.r, UIKit.GOLD.g, UIKit.GOLD.b, 0.35), 1, 0)
-	var cps: StyleBoxFlat = combo_panel.get_theme_stylebox("panel").duplicate()
+	var cps: StyleBox = combo_panel.get_theme_stylebox("panel").duplicate()
 	cps.content_margin_left = 14
 	cps.content_margin_right = 14
 	cps.content_margin_top = 4
@@ -1326,7 +1325,7 @@ func _update_ult_style() -> void:
 
 
 func _show_explanation(res: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, "答错了 · 看看解析", 880, 0.68)
+	var shell := UIKit.modal_shell(self, "答错了 · 看看解析", 880, 0.68, "explain")
 	var body: VBoxContainer = shell["body"]
 	var ans_text := "正确答案：%s" % str(current_q.get("ans", ""))
 	body.add_child(UIKit.label(ans_text, 19, UIKit.GREEN.lightened(0.22), true))
@@ -1339,10 +1338,8 @@ func _show_explanation(res: Dictionary) -> void:
 		for p in parts:
 			var ok_p: bool = p["ok"]
 			prow.add_child(UIKit.pill("%s %s" % [p["label"], "正确" if ok_p else "错误"], UIKit.GREEN if ok_p else UIKit.ROSE, 14))
-	var scroll := ScrollContainer.new()
+	var scroll := UIKit.scroll_view()
 	scroll.custom_minimum_size = Vector2(0, 320)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
 	var sv := UIKit.vbox(10)
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1370,7 +1367,7 @@ func _show_explanation(res: Dictionary) -> void:
 func _confirm_exit() -> void:
 	if finished:
 		return
-	var shell := UIKit.modal_shell(self, "退出战斗", 520, 0.72)
+	var shell := UIKit.modal_shell(self, "退出战斗", 520, 0.72, "battle_exit")
 	var body: VBoxContainer = shell["body"]
 	body.add_child(UIKit.label("确定要放弃本次挑战吗？本局已答对的题目会记入统计，但不会结算关卡星星。", 16, UIKit.MUTED, true))
 	var row := UIKit.hbox(12)
@@ -1390,6 +1387,12 @@ func _confirm_exit() -> void:
 
 
 func handle_back() -> bool:
+	if has_meta("__modal_battle_exit"):
+		var l = get_meta("__modal_battle_exit")
+		if is_instance_valid(l):
+			l.queue_free()
+		remove_meta("__modal_battle_exit")
+		return true
 	if finished:
 		navigate.emit("map", {"stage": stage_idx})
 	else:

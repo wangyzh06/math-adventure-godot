@@ -44,6 +44,7 @@ var _lap_info: Label
 var _question_no_label: Label
 var _feedback_panel: Control
 var _settlement_open := false
+var _round_id := 0
 
 
 func _ready() -> void:
@@ -248,7 +249,7 @@ func _build() -> void:
 
 func _top_stat(caption: String, value: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.75), 14, Color(color.r, color.g, color.b, 0.3), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 4
@@ -460,6 +461,7 @@ func _submit() -> void:
 
 
 func _on_correct() -> void:
+	var rid := _round_id
 	if GameState.haptics_enabled:
 		Input.vibrate_handheld(14)
 	AudioManager.play_sfx("correct")
@@ -511,13 +513,18 @@ func _on_correct() -> void:
 			_show_reward("完成第 %d 圈！圈奖励：金币 +30 · 灵晶 +1" % (lap - 1))
 			_play_lap_clear(lap - 1)
 		await _hop_to(nxt)
+		if rid != _round_id:
+			return
 	_update_board_info()
 	GameState.save_game()
 	await get_tree().create_timer(0.55).timeout
+	if rid != _round_id:
+		return
 	_new_problem()
 
 
 func _on_wrong(timeout: bool) -> void:
+	var rid := _round_id
 	if GameState.haptics_enabled:
 		Input.vibrate_handheld(32)
 	locked = true
@@ -554,6 +561,8 @@ func _on_wrong(timeout: bool) -> void:
 	await get_tree().create_timer(3.2).timeout
 	while get_tree().paused:
 		await get_tree().process_frame
+	if rid != _round_id:
+		return   # 期间已开新一局或已结算，丢弃这次残留流程
 	_feedback_panel.visible = false
 	_new_problem()
 
@@ -592,8 +601,13 @@ func _show_settlement() -> void:
 	if _settlement_open:
 		return
 	_settlement_open = true
+	locked = true
 	var stars := _settle_stars()
-	var shell := UIKit.modal_shell(self, "嘿咻战记 · 结算", 640, 0.78)
+	var shell := UIKit.modal_shell(self, "嘿咻战记 · 结算", 640, 0.78, "settlement")
+	# 无论从哪个入口关闭（关闭按钮 / 返回大厅 / 再战），都要复位标志，
+	# 否则第二局起 _confirm_exit() 会被永久拦截（历史 bug）。
+	var layer: CanvasLayer = shell["layer"]
+	layer.tree_exited.connect(func(): _settlement_open = false)
 	var body: VBoxContainer = shell["body"]
 
 	# 三星逐颗点亮
@@ -643,6 +657,8 @@ func _show_settlement() -> void:
 	stay.pressed.connect(func():
 		shell["close"].call()
 		_settlement_open = false
+		_round_id += 1          # 作废上一局残留的异步流程
+		locked = false
 		correct_total = 0
 		wrong_total = 0
 		best_combo = 0
@@ -712,8 +728,22 @@ func _settle_block(caption: String, value: String, color: Color) -> PanelContain
 
 
 func handle_back() -> bool:
+	if _settlement_open:
+		_close_settlement()
+		return true
 	_confirm_exit()
 	return true
+
+
+func _close_settlement() -> void:
+	var meta := "__modal_settlement"
+	if has_meta(meta):
+		var l = get_meta(meta)
+		if is_instance_valid(l):
+			l.queue_free()
+		remove_meta(meta)
+	_settlement_open = false
+	locked = false
 
 
 func _process(delta: float) -> void:

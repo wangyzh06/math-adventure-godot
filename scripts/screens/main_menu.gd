@@ -192,7 +192,7 @@ func _build() -> void:
 
 func _currency_pill(caption: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.72), 999, Color(color.r, color.g, color.b, 0.35), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 12
 	s.content_margin_right = 14
 	s.content_margin_top = 6
@@ -211,12 +211,17 @@ func _currency_pill(caption: String, color: Color) -> Array:
 
 func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
 	var p := PanelContainer.new()
-	var s := UIKit.sb(Color(0.045, 0.075, 0.135, 0.86), 22, Color(accent.r, accent.g, accent.b, 0.30), 1, 0)
-	s.border_width_left = 5
-	s.content_margin_left = 20
-	s.content_margin_right = 18
-	s.content_margin_top = 14
-	s.content_margin_bottom = 14
+	# 大卡片改为云朵软边形（无黑边、按强调色微染）
+	var tint := Color(
+		UIKit.PANEL.r * 0.7 + accent.r * 0.30,
+		UIKit.PANEL.g * 0.7 + accent.g * 0.30,
+		UIKit.PANEL.b * 0.7 + accent.b * 0.30,
+		0.90)
+	var s := UIKit.cloud_box(tint, 18)
+	s.content_margin_left = 26
+	s.content_margin_right = 22
+	s.content_margin_top = 16
+	s.content_margin_bottom = 16
 	p.add_theme_stylebox_override("panel", s)
 	p.custom_minimum_size = Vector2(0, 110)
 	var row := UIKit.hbox(16)

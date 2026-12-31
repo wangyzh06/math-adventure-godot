@@ -13,6 +13,7 @@ const SCREENS := {
 
 var current_screen: Control = null
 var _switching := false
+var _switch_started_ms := 0
 var _fade_layer: CanvasLayer
 var _fade: ColorRect
 var _toast_layer: CanvasLayer
@@ -20,6 +21,14 @@ var _toast_box: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
 var _safe_insets := Vector4.ZERO
+var _drag_target: ScrollContainer = null
+var _drag_active := false
+var _drag_moved := false
+var _drag_start := Vector2.ZERO
+var _drag_last_y := 0.0
+var _drag_velocity := 0.0
+var _drag_momentum := 0.0
+var _momentum_target: ScrollContainer = null
 
 
 func _ready() -> void:
@@ -55,6 +64,81 @@ func _compute_safe_area() -> void:
 		float(maxi(0, win.x - safe.end.x)) * sx,
 		float(maxi(0, win.y - safe.end.y)) * sy
 	)
+
+
+func _input(event: InputEvent) -> void:
+	# 触摸被 emulate_mouse_from_touch 转成鼠标事件后，ScrollContainer 自带的触摸拖拽不会触发，
+	# 所以这里统一接管「按住拖动 = 滚动」，触摸与鼠标都走同一条路径。
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_begin_drag(event.position)
+		else:
+			_end_drag()
+		return
+	if event is InputEventScreenDrag:
+		_update_drag(event.position)
+		if _drag_moved:
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_begin_drag(event.position)
+		else:
+			_end_drag()
+		return
+	if event is InputEventMouseMotion and _drag_active:
+		_update_drag(event.position)
+		if _drag_moved:
+			get_viewport().set_input_as_handled()
+
+
+func _begin_drag(pos: Vector2) -> void:
+	_drag_momentum = 0.0
+	_drag_velocity = 0.0
+	_drag_target = null
+	if current_screen != null:
+		_drag_target = _find_scroll_at(current_screen, pos)
+	_drag_active = _drag_target != null
+	_drag_moved = false
+	_drag_start = pos
+	_drag_last_y = pos.y
+
+
+func _update_drag(pos: Vector2) -> void:
+	if not _drag_active or _drag_target == null or not is_instance_valid(_drag_target):
+		return
+	var dy := pos.y - _drag_last_y
+	_drag_last_y = pos.y
+	_drag_velocity = lerpf(_drag_velocity, dy, 0.5)
+	if not _drag_moved and absf(pos.y - _drag_start.y) > 8.0:
+		_drag_moved = true
+	if _drag_moved:
+		_drag_target.scroll_vertical -= int(round(dy))
+
+
+func _end_drag() -> void:
+	if _drag_active and _drag_moved:
+		_drag_momentum = clampf(_drag_velocity * 6.0, -1400.0, 1400.0)
+		_momentum_target = _drag_target
+	else:
+		_drag_momentum = 0.0
+		_momentum_target = null
+	_drag_active = false
+	_drag_moved = false
+	_drag_target = null
+
+
+func _find_scroll_at(node: Node, pos: Vector2) -> ScrollContainer:
+	var found: ScrollContainer = null
+	for ch in node.get_children():
+		var deeper := _find_scroll_at(ch, pos)
+		if deeper != null:
+			found = deeper
+	if node is ScrollContainer:
+		var sc: ScrollContainer = node
+		if sc.is_visible_in_tree() and sc.get_global_rect().has_point(pos):
+			found = sc
+	return found
 
 
 func _build_overlays() -> void:
@@ -119,6 +203,7 @@ func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> 
 	if _switching or not SCREENS.has(target):
 		return
 	_switching = true
+	_switch_started_ms = Time.get_ticks_msec()
 	if not instant:
 		_fade.mouse_filter = Control.MOUSE_FILTER_STOP
 		var tw := create_tween()
@@ -149,6 +234,24 @@ func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> 
 	tw2.tween_property(_fade, "color:a", 0.0, 0.22)
 	await tw2.finished
 	_switching = false
+
+
+func _process(_delta: float) -> void:
+	# 拖拽惯性
+	if not _drag_active and absf(_drag_momentum) > 12.0 and is_instance_valid(_momentum_target):
+		_momentum_target.scroll_vertical -= int(round(_drag_momentum * _delta))
+		_drag_momentum *= pow(0.02, _delta)
+	else:
+		_drag_momentum = 0.0
+		_momentum_target = null
+	# 兜底：切换流程若因异常中断（界面被释放 / 补间被打断），_switching 会卡住，
+	# 后续所有跳转都会被拦掉。超过 3 秒即强制复位并清除遮罩。
+	if _switching and Time.get_ticks_msec() - _switch_started_ms > 3000:
+		push_warning("switch_to 超时未完成，已强制复位（target 流程可能被中断）")
+		_switching = false
+		if _fade != null:
+			_fade.color.a = 0.0
+			_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _on_screen_navigate(target: String, args: Dictionary = {}) -> void:

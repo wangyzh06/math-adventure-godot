@@ -72,10 +72,7 @@ func _build() -> void:
 	var content_panel := UIKit.panel(Color(0.03, 0.055, 0.10, 0.62), 22, Color(1, 1, 1, 0.07), 1, 14)
 	content_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(content_panel)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = UIKit.scroll_view()
 	content_panel.add_child(_scroll)
 	_content = GridContainer.new()
 	_content.columns = 4
@@ -88,7 +85,7 @@ func _build() -> void:
 
 func _cur_pill(caption: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.75), 999, Color(color.r, color.g, color.b, 0.3), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 10
 	s.content_margin_right = 12
 	s.content_margin_top = 5
@@ -195,9 +192,12 @@ func _character_card(c: Dictionary) -> PanelContainer:
 	portrait_holder.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	glow.modulate = Color(1, 1, 1, 0.32 if unlocked else 0.14)
-	if str(c.get("asset", "")) != "":
+	var card_art := GameData.codex_art(str(c["id"]))
+	if card_art == "":
+		card_art = str(c.get("asset", ""))
+	if card_art != "":
 		var tr := TextureRect.new()
-		tr.texture = UIKit.tex(str(c["asset"]))
+		tr.texture = UIKit.tex(card_art)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -317,7 +317,7 @@ func _unlock(id: String, cost: int) -> void:
 
 
 func _show_character(c: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, str(c["name"]), 820)
+	var shell := UIKit.modal_shell(self, str(c["name"]), 820, 0.72, "codex_detail")
 	var body: VBoxContainer = shell["body"]
 	var color: Color = c["color"]
 	# 大图立绘（左）+ 档案文字（右）
@@ -327,11 +327,34 @@ func _show_character(c: Dictionary) -> void:
 	art_col.custom_minimum_size = Vector2(300, 0)
 	row.add_child(art_col)
 	var art := TextureRect.new()
-	art.texture = UIKit.tex(str(c.get("asset", ""))) if str(c.get("asset", "")) != "" else null
+	var main_art := GameData.codex_art(str(c["id"]))
+	if main_art == "":
+		main_art = str(c.get("asset", ""))
+	art.texture = UIKit.tex(main_art) if main_art != "" else null
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.custom_minimum_size = Vector2(300, 320)
 	art_col.add_child(art)
+	# 立绘相册：有 gallery 的角色可切换主图
+	var gallery: Array = c.get("gallery", [])
+	if not gallery.is_empty():
+		var thumbs := UIKit.hbox(6)
+		art_col.add_child(thumbs)
+		for g in gallery:
+			var gt := UIKit.tex(str(g))
+			if gt == null:
+				continue
+			var btn := TextureButton.new()
+			btn.texture_normal = gt
+			btn.ignore_texture_size = true
+			btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+			btn.custom_minimum_size = Vector2(52, 52)
+			btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			thumbs.add_child(btn)
+			btn.pressed.connect(func():
+				art.texture = gt
+				AudioManager.play_sfx("click", 1.05, -4.0)
+			)
 	var ult_path := str(c.get("ult_art", ""))
 	if ult_path != "" and UIKit.tex(ult_path) != null:
 		var ult_art := TextureRect.new()
@@ -356,7 +379,7 @@ func _show_character(c: Dictionary) -> void:
 
 
 func _show_boss(b: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, str(b["name"]), 720)
+	var shell := UIKit.modal_shell(self, str(b["name"]), 720, 0.72, "codex_detail")
 	var body: VBoxContainer = shell["body"]
 	var color: Color = b["color"]
 	var head := UIKit.hbox(10)
@@ -369,7 +392,7 @@ func _show_boss(b: Dictionary) -> void:
 
 
 func _show_story(s: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, "%s · %s" % [s["series"], s["title"]], 760)
+	var shell := UIKit.modal_shell(self, "%s · %s" % [s["series"], s["title"]], 760, 0.72, "codex_detail")
 	var body: VBoxContainer = shell["body"]
 	var color: Color = s["color"]
 	body.add_child(UIKit.pill("%s · %s" % [s["series"], s["chapter"]], color, 13))

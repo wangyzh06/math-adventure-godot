@@ -199,9 +199,9 @@ const ACHIEVEMENTS := [
 ]
 
 const CODEX_CHARACTERS := [
-	{"id": "ch_xiaohei", "name": "小黑（罗小黑）", "tag": "主角 · 全系列", "ability": "空间系 · 双灵质空间", "faction": "妖灵会馆 / 无限弟子", "desc": "天真善良又勇敢坚定的小猫妖，拥有极其罕见的双灵质空间（传送与领域）。经历流浪与成长后，拜无限为师，立志用自己的方式守护人类与妖精的和平。", "quote": "在我的领域里，谁都躲不开！", "asset": "res://assets/characters_v2/xiaohei_human/skins/classic_front_512.png", "ult_art": "ult_xiaohei_human.png", "glyph": "黑", "color": Color(0.290, 0.871, 0.502), "cost": 60},
-	{"id": "ch_wuxian", "name": "无限", "tag": "主角 · 大电影1/2", "ability": "御金系 + 空间系（吞噬）", "faction": "妖灵会馆 · 最强人类执行者", "desc": "外表清冷寡言、实力深不可测的人类执行者，实则极其温柔负责。一边教导小黑感知天地灵气，一边默默扛下无数维护平衡的重任。", "quote": "是好是坏，你要自己去看。", "asset": "wuxian_idle.png", "ult_art": "ult_wuxian.png", "glyph": "限", "color": Color(0.376, 0.647, 0.980), "cost": 100},
-	{"id": "ch_luye", "name": "鹿野", "tag": "女主 · 大电影2", "ability": "御金系 · 追毫锁定", "faction": "妖灵会馆 · 无限大弟子", "desc": "冷峻果断、身手利落的年轻执行者，无限的大弟子、小黑的师姐。背负着过往伤痛，在流石会馆遇袭事件中与小黑搭档追查真相。", "quote": "追毫已锁定，无处可逃。", "asset": "luye_idle.png", "ult_art": "ult_luye.png", "glyph": "野", "color": Color(0.220, 0.741, 0.973), "cost": 90},
+	{"id": "ch_xiaohei", "name": "小黑（罗小黑）", "tag": "主角 · 全系列", "ability": "空间系 · 双灵质空间", "faction": "妖灵会馆 / 无限弟子", "desc": "天真善良又勇敢坚定的小猫妖，拥有极其罕见的双灵质空间（传送与领域）。经历流浪与成长后，拜无限为师，立志用自己的方式守护人类与妖精的和平。", "quote": "在我的领域里，谁都躲不开！", "asset": "res://assets/characters_v2/xiaohei_human/skins/classic_front_512.png", "ult_art": "ult_xiaohei_human.png", "glyph": "黑", "color": Color(0.290, 0.871, 0.502), "gallery": ["res://assets/characters_v2/xiaohei_human/skins/classic_front_512.png", "res://assets/characters_v2/xiaohei_human/skins/skin_dragontee_front_512.png", "res://assets/characters_v2/xiaohei_human/skins/awakening_whitehair_front_512.png", "ult_xiaohei_human.png", "ult_xiaohei_cat.png", "xiaohei_cat_happy.png"], "cost": 60},
+	{"id": "ch_wuxian", "name": "无限", "tag": "主角 · 大电影1/2", "ability": "御金系 + 空间系（吞噬）", "faction": "妖灵会馆 · 最强人类执行者", "desc": "外表清冷寡言、实力深不可测的人类执行者，实则极其温柔负责。一边教导小黑感知天地灵气，一边默默扛下无数维护平衡的重任。", "quote": "是好是坏，你要自己去看。", "asset": "wuxian_idle.png", "ult_art": "ult_wuxian.png", "glyph": "限", "color": Color(0.376, 0.647, 0.980), "gallery": ["wuxian_idle.png", "wuxian_run.png", "wuxian_cast.png", "wuxian_attack.png", "ult_wuxian.png"], "cost": 100},
+	{"id": "ch_luye", "name": "鹿野", "tag": "女主 · 大电影2", "ability": "御金系 · 追毫锁定", "faction": "妖灵会馆 · 无限大弟子", "desc": "冷峻果断、身手利落的年轻执行者，无限的大弟子、小黑的师姐。背负着过往伤痛，在流石会馆遇袭事件中与小黑搭档追查真相。", "quote": "追毫已锁定，无处可逃。", "asset": "luye_idle.png", "ult_art": "ult_luye.png", "glyph": "野", "color": Color(0.220, 0.741, 0.973), "gallery": ["luye_idle.png", "luye_run.png", "luye_cast.png", "luye_guard.png", "luye_kick.png", "ult_luye.png"], "cost": 90},
 	{"id": "ch_fengxi", "name": "风息", "tag": "核心 · 大电影1", "ability": "木系 · 豪夺", "faction": "流浪妖精领袖", "desc": "曾经因森林被人类开发而失去家园的木系妖精，执着于向人类夺回属于妖精的家园。性格狠厉却真心爱护同伴，与小黑有着令人唏嘘的羁绊。", "quote": "这是我们的家，谁也别想抢走！", "asset": "", "glyph": "风", "color": Color(0.063, 0.725, 0.506), "cost": 80},
 	{"id": "ch_luozhu", "name": "洛竹", "tag": "大电影1", "ability": "木系 · 植物感应与治愈", "faction": "风息小队", "desc": "温柔阳光的木系少年，最先把小黑当作家人一样照顾，总是笑着带小黑找果子、熟悉同伴。", "quote": "欢迎回家，小黑！", "asset": "", "glyph": "竹", "color": Color(0.204, 0.827, 0.600), "cost": 60},
 	{"id": "ch_xuhuai", "name": "虚淮", "tag": "大电影1", "ability": "冰系 · 冰封领域", "faction": "风息小队", "desc": "冷静克制的冰系强豪，虽然外表冷漠，却始终默默支持风息与伙伴们，是队伍中最理性的战力。", "quote": "退下，这里交给我。", "asset": "", "glyph": "淮", "color": Color(0.490, 0.827, 0.988), "cost": 70},
@@ -275,3 +275,20 @@ static func hero(key: String) -> Dictionary:
 
 static func gear(id: String) -> Dictionary:
 	return GEAR.get(id, {})
+
+
+const CODEX_ART_DIR := "res://assets/images/codex/"
+
+
+static func codex_art(id: String) -> String:
+	## 图鉴立绘自动挂载位：把图片按 <角色id>.png 放进 assets/images/codex/ 即自动生效。
+	## 依次尝试 ch_xxx.png / xxx.png，支持 png/webp/jpg/jpeg。
+	var names: Array = [id]
+	if id.begins_with("ch_"):
+		names.append(id.substr(3))
+	for n in names:
+		for ext in ["png", "webp", "jpg", "jpeg"]:
+			var p: String = CODEX_ART_DIR + str(n) + "." + str(ext)
+			if ResourceLoader.exists(p):
+				return p
+	return ""

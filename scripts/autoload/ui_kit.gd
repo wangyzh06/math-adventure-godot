@@ -2,18 +2,19 @@ class_name UIKit
 extends RefCounted
 ## 全局 UI 设计系统：统一色彩、圆角玻璃卡片、按钮、渐变与模态框。
 
-const INK := Color(0.027, 0.043, 0.078)
-const BG := Color(0.043, 0.063, 0.110)
-const PANEL := Color(0.067, 0.098, 0.169)
-const PANEL_2 := Color(0.086, 0.129, 0.216)
-const TEXT := Color(0.933, 0.957, 1.0)
-const MUTED := Color(0.760, 0.812, 0.880)
-const TEAL := Color(0.369, 0.918, 0.831)
-const GOLD := Color(0.984, 0.749, 0.141)
-const ROSE := Color(0.984, 0.443, 0.522)
-const BLUE := Color(0.376, 0.647, 0.980)
-const GREEN := Color(0.290, 0.871, 0.502)
-const PURPLE := Color(0.753, 0.518, 0.988)
+## 新配色：墨绿底 + 杏暖高光（替代原先的深蓝墨色）
+const INK := Color(0.024, 0.063, 0.055)
+const BG := Color(0.043, 0.098, 0.086)
+const PANEL := Color(0.071, 0.169, 0.148, 0.90)
+const PANEL_2 := Color(0.098, 0.216, 0.188, 0.92)
+const TEXT := Color(0.949, 0.984, 0.969)
+const MUTED := Color(0.729, 0.839, 0.808)
+const TEAL := Color(0.404, 0.902, 0.784)
+const GOLD := Color(1.0, 0.780, 0.427)
+const ROSE := Color(1.0, 0.569, 0.643)
+const BLUE := Color(0.529, 0.749, 1.0)
+const GREEN := Color(0.486, 0.902, 0.616)
+const PURPLE := Color(0.790, 0.639, 0.976)
 
 const FONT_SCALE := 1.28
 
@@ -21,6 +22,59 @@ static var _font: Font = null
 static var _font_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
 static var _dot_cache: Dictionary = {}
+static var _cloud_tex: ImageTexture = null
+
+
+static func cloud_texture() -> Texture2D:
+	## 运行时生成云朵形底纹（多圆并集 + 软边），供 StyleBoxTexture 九宫格拉伸与染色。
+	if _cloud_tex != null:
+		return _cloud_tex
+	var s := 200
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 0))
+	var lobes := [
+		Vector3(0.50, 0.54, 0.38),
+		Vector3(0.27, 0.46, 0.23),
+		Vector3(0.73, 0.46, 0.23),
+		Vector3(0.34, 0.70, 0.24),
+		Vector3(0.66, 0.70, 0.24),
+		Vector3(0.18, 0.62, 0.17),
+		Vector3(0.82, 0.62, 0.17),
+		Vector3(0.50, 0.30, 0.25),
+		Vector3(0.38, 0.34, 0.18),
+		Vector3(0.62, 0.34, 0.18),
+	]
+	for y in s:
+		var v := (y + 0.5) / float(s)
+		for x in s:
+			var u := (x + 0.5) / float(s)
+			var a := 0.0
+			for l in lobes:
+				var dx: float = (u - float(l.x)) / float(l.z)
+				var dy: float = (v - float(l.y)) / float(l.z)
+				var d: float = sqrt(dx * dx + dy * dy)
+				var cov := clampf((1.0 - d) * 7.0, 0.0, 1.0)
+				if cov > a:
+					a = cov
+			if a > 0.0:
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+	_cloud_tex = ImageTexture.create_from_image(img)
+	return _cloud_tex
+
+
+static func cloud_box(bg: Color, pad: int = 18) -> StyleBoxTexture:
+	var sbx := StyleBoxTexture.new()
+	sbx.texture = cloud_texture()
+	sbx.modulate_color = bg
+	# 不做九宫格：整块云形随尺寸拉伸，保证任何大小都是有机轮廓（不会退化成矩形）
+	sbx.texture_margin_left = 0
+	sbx.texture_margin_right = 0
+	sbx.texture_margin_top = 0
+	sbx.texture_margin_bottom = 0
+	sbx.set_content_margin_all(pad)
+	sbx.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sbx.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	return sbx
 
 
 static func fs(size: int) -> int:
@@ -122,7 +176,8 @@ static func pulse_button(b: BaseButton, accent: Color = TEAL, sfx_name: String =
 
 static func panel(bg: Color = Color(0.067, 0.098, 0.169, 0.86), radius: int = 20, border: Color = Color(1, 1, 1, 0.09), bw: int = 1, pad: int = 18) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", sb(bg, radius, border, bw, pad))
+	# 云朵形软边底纹，无黑边描边；radius/border/bw 仅为兼容旧调用签名
+	p.add_theme_stylebox_override("panel", cloud_box(bg, pad))
 	return p
 
 
@@ -427,6 +482,18 @@ static func margin(left: int, top: int, right: int, bottom: int) -> MarginContai
 	return m
 
 
+static func scroll_view() -> ScrollContainer:
+	## 统一滚动容器：仅纵向、带死区、可被全局拖拽滚动接管。
+	var s := ScrollContainer.new()
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	s.scroll_deadzone = 6
+	s.follow_focus = false
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return s
+
+
 static func full(c: Control) -> void:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -451,7 +518,18 @@ static func rich(text: String, size: int = 18, color: Color = TEXT, min_h: float
 	return r
 
 
-static func modal_shell(host: Control, title_text: String, width: int = 680, dim_alpha: float = 0.72) -> Dictionary:
+static func modal_shell(host: Control, title_text: String, width: int = 680, dim_alpha: float = 0.72,
+		key: String = "") -> Dictionary:
+	## key 非空时，同一 host 上同 key 的旧弹层会先被释放，避免连点叠加；
+	## 弹层释放后自动清理登记，调用方可用 host.has_meta("__modal_"+key) 判断是否仍有弹窗。
+	var meta_name := ""
+	if key != "":
+		meta_name = "__modal_" + key
+		if host.has_meta(meta_name):
+			var prev = host.get_meta(meta_name)
+			if is_instance_valid(prev):
+				prev.queue_free()
+			host.remove_meta(meta_name)
 	var layer := CanvasLayer.new()
 	layer.layer = 60
 	host.add_child(layer)
@@ -492,6 +570,13 @@ static func modal_shell(host: Control, title_text: String, width: int = 680, dim
 	var tw := p.create_tween().set_parallel(true)
 	tw.tween_property(p, "modulate:a", 1.0, 0.16)
 	tw.tween_property(p, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if meta_name != "":
+		host.set_meta(meta_name, layer)
+		var mn := meta_name
+		layer.tree_exited.connect(func():
+			if is_instance_valid(host) and host.has_meta(mn) and host.get_meta(mn) == layer:
+				host.remove_meta(mn)
+		)
 	return {"layer": layer, "root": root, "panel": p, "body": body, "close": close_fn}
 
 

@@ -78,10 +78,7 @@ func _build() -> void:
 	var panel := UIKit.panel(Color(0.03, 0.055, 0.10, 0.66), 22, Color(1, 1, 1, 0.07), 1, 16)
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(panel)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = UIKit.scroll_view()
 	panel.add_child(_scroll)
 	_content = UIKit.vbox(12)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -91,7 +88,7 @@ func _build() -> void:
 
 func _res_pill(caption: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.75), 999, Color(color.r, color.g, color.b, 0.3), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 10
 	s.content_margin_right = 12
 	s.content_margin_top = 5
@@ -334,7 +331,7 @@ func _open_chest(kind: String) -> void:
 	AudioManager.play_sfx("coin_reward")
 	AudioManager.play_sfx("star_pop")
 	var c: Dictionary = GameData.CHESTS[kind]
-	var shell := UIKit.modal_shell(self, "开启 %s" % str(c["name"]), 560)
+	var shell := UIKit.modal_shell(self, "开启 %s" % str(c["name"]), 560, 0.72, "chest_result")
 	var body: VBoxContainer = shell["body"]
 	var img := TextureRect.new()
 	img.texture = UIKit.tex(str(c["asset"]))
@@ -403,7 +400,7 @@ func _build_settings() -> void:
 	row2.add_child(l2)
 	var reset_btn := UIKit.button("重置存档", UIKit.ROSE, false, 14, 40)
 	reset_btn.pressed.connect(func():
-		var shell := UIKit.modal_shell(self, "确认重置存档", 480)
+		var shell := UIKit.modal_shell(self, "确认重置存档", 480, 0.72, "reset_confirm")
 		var b: VBoxContainer = shell["body"]
 		b.add_child(UIKit.label("这会清空关卡星星、金币、角色、装备与图鉴解锁，且无法恢复。确定继续吗？", 16, UIKit.MUTED, true))
 		var r := UIKit.hbox(10)

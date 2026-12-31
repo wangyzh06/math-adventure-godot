@@ -196,7 +196,7 @@ func _build() -> void:
 
 func _cur_pill(caption: String, color: Color) -> Array:
 	var p := UIKit.panel(Color(0.04, 0.07, 0.12, 0.75), 999, Color(color.r, color.g, color.b, 0.3), 1, 0)
-	var s: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+	var s: StyleBox = p.get_theme_stylebox("panel").duplicate()
 	s.content_margin_left = 10
 	s.content_margin_right = 12
 	s.content_margin_top = 5

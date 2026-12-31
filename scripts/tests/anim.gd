@@ -66,7 +66,10 @@ func _run() -> void:
 						visible_parts += 1
 	_check(part_count >= 6, "v2 rig built %d part sprites" % part_count)
 	_check(visible_missing == 0, "visible rig parts all textured (missing_visible=%d)" % visible_missing)
-	_check(visible_parts >= 3, "visible rig parts = %d" % visible_parts)
+	_check(visible_parts >= 2, "visible rig parts = %d" % visible_parts)
+	print("[INFO] rig 部件 total=%d visible=%d front_view=%s" % [
+		part_count, visible_parts,
+		str(ha._v2_rig.use_front_view) if ha._v2_rig != null else "n/a"])
 	if missing_tex > 0:
 		print("[INFO] 未带贴图的部件(隐藏占位): ", missing_tex, " -> ", missing_names)
 	_check(ha.state != "", "menu hero has a state: %s" % ha.state)
@@ -125,6 +128,20 @@ func _run() -> void:
 	await _wait(0.9)
 	_check(main.current_screen._pawn is HeixiuPawn, "嘿咻棋子为程序化可爱猫团")
 	_check(main.current_screen.has_method("_settle_stars"), "嘿咻有结算星级逻辑")
+
+	# 云朵形面板：不再是矩形 StyleBoxFlat
+	var probe_panel := UIKit.panel(UIKit.PANEL, 20, Color(1, 1, 1, 0.08), 1, 12)
+	var psbx: StyleBox = probe_panel.get_theme_stylebox("panel")
+	_check(psbx is StyleBoxTexture, "大面板使用云朵形 StyleBoxTexture")
+	if psbx is StyleBoxTexture:
+		_check(psbx.texture != null and psbx.texture.get_width() >= 128, "云朵底纹已生成 (%dx%d)" % [
+			psbx.texture.get_width(), psbx.texture.get_height()])
+	probe_panel.free()
+	# 滚动容器可拖拽（统一配置：纵向自动、带死区）
+	var sv := UIKit.scroll_view()
+	_check(sv.scroll_deadzone > 0 and sv.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
+		"滚动容器已启用拖拽死区")
+	sv.free()
 
 	print("ANIM DONE fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)

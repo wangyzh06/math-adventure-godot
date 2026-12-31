@@ -82,7 +82,7 @@ func _on_state_changed() -> void:
 		play_bgm(_bgm_name)
 
 
-func play_sfx(name: String, pitch: float = 1.0) -> void:
+func play_sfx(name: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
 	if not GameState.sfx_enabled:
 		return
 	var path := "res://assets/audio/%s.wav" % name
@@ -93,7 +93,7 @@ func play_sfx(name: String, pitch: float = 1.0) -> void:
 	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
 	p.stream = s
 	p.pitch_scale = pitch
-	p.volume_db = SFX_DB
+	p.volume_db = SFX_DB + volume_db
 	p.play()
 
 

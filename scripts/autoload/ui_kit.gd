@@ -53,6 +53,52 @@ static func sb(bg: Color, radius: int = 18, border: Color = Color(1, 1, 1, 0.08)
 	return s
 
 
+static func add_material(additive: bool = true) -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD if additive else CanvasItemMaterial.BLEND_MODE_MIX
+	return m
+
+
+static func key_sb(bg: Color, radius: int = 14, border: Color = Color(1, 1, 1, 0.12), bw: int = 1,
+		depth: int = 4, pad_x: int = 10, pad_y: int = 14, shadow_off: int = 4,
+		shadow_color: Color = Color(0, 0, 0, 0.4)) -> StyleBoxFlat:
+	## 实体键帽样式：底部有厚度阴影，按下时 depth 变小 → 键帽下沉。
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.set_border_width_all(bw)
+	s.border_color = border
+	s.content_margin_left = pad_x
+	s.content_margin_right = pad_x
+	s.content_margin_top = maxi(0, pad_y - depth)
+	s.content_margin_bottom = pad_y + depth
+	s.shadow_size = maxi(1, shadow_off)
+	s.shadow_color = shadow_color
+	s.shadow_offset = Vector2(0, depth)
+	s.anti_aliasing = true
+	return s
+
+
+static func _bind_center_pivot(c: Control) -> void:
+	if not is_instance_valid(c):
+		return
+	c.pivot_offset = c.size * 0.5
+
+
+static func pulse_button(b: BaseButton, accent: Color = TEAL, sfx_name: String = "click") -> void:
+	## 键盘/快捷键触发按钮时，模拟一次真实按压反馈。
+	if not is_instance_valid(b) or b.disabled:
+		return
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(0.93, 0.93), 0.05)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	ripple(b, accent)
+	AudioManager.play_sfx(sfx_name, randf_range(0.96, 1.06), -3.0)
+	if GameState.haptics_enabled:
+		Input.vibrate_handheld(8)
+
+
 static func panel(bg: Color = Color(0.067, 0.098, 0.169, 0.86), radius: int = 20, border: Color = Color(1, 1, 1, 0.09), bw: int = 1, pad: int = 18) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", sb(bg, radius, border, bw, pad))

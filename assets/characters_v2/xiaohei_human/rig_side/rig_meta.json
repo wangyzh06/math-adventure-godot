@@ -1,0 +1,463 @@
+{
+  "hero_id": "xiaohei_human",
+  "skin_default": "classic",
+  "source_size": [
+    295,
+    825
+  ],
+  "stand_height_px": 816,
+  "target_height_512": 360,
+  "scale_to_512": 0.44118,
+  "parts": {
+    "head": {
+      "file": "head.png",
+      "size": [
+        269,
+        258
+      ],
+      "pivot": [
+        152,
+        233
+      ],
+      "source_pos": [
+        0,
+        7
+      ],
+      "source_pivot": [
+        152,
+        240
+      ]
+    },
+    "head_white": {
+      "file": "head_white.png",
+      "size": [
+        269,
+        258
+      ],
+      "pivot": [
+        152,
+        233
+      ],
+      "source_pos": [
+        0,
+        7
+      ],
+      "source_pivot": [
+        152,
+        240
+      ]
+    },
+    "ear": {
+      "file": "ear.png",
+      "size": [
+        136,
+        164
+      ],
+      "pivot": [
+        124,
+        91
+      ],
+      "source_pos": [
+        0,
+        57
+      ],
+      "source_pivot": [
+        124,
+        148
+      ]
+    },
+    "torso": {
+      "file": "torso.png",
+      "size": [
+        212,
+        274
+      ],
+      "pivot": [
+        105,
+        271
+      ],
+      "source_pos": [
+        47,
+        241
+      ],
+      "source_pivot": [
+        152,
+        512
+      ]
+    },
+    "drawstring": {
+      "file": "drawstring.png",
+      "size": [
+        53,
+        137
+      ],
+      "pivot": [
+        11,
+        10
+      ],
+      "source_pos": [
+        161,
+        262
+      ],
+      "source_pivot": [
+        172,
+        272
+      ]
+    },
+    "upper_arm_f": {
+      "file": "upper_arm_f.png",
+      "size": [
+        116,
+        163
+      ],
+      "pivot": [
+        55,
+        30
+      ],
+      "source_pos": [
+        81,
+        296
+      ],
+      "source_pivot": [
+        136,
+        326
+      ]
+    },
+    "forearm_f": {
+      "file": "forearm_f.png",
+      "size": [
+        118,
+        156
+      ],
+      "pivot": [
+        55,
+        30
+      ],
+      "source_pos": [
+        81,
+        394
+      ],
+      "source_pivot": [
+        136,
+        424
+      ]
+    },
+    "upper_arm_b": {
+      "file": "upper_arm_b.png",
+      "size": [
+        116,
+        163
+      ],
+      "pivot": [
+        55,
+        30
+      ],
+      "source_pos": [
+        81,
+        296
+      ],
+      "source_pivot": [
+        136,
+        326
+      ]
+    },
+    "forearm_b": {
+      "file": "forearm_b.png",
+      "size": [
+        118,
+        156
+      ],
+      "pivot": [
+        55,
+        30
+      ],
+      "source_pos": [
+        81,
+        394
+      ],
+      "source_pivot": [
+        136,
+        424
+      ]
+    },
+    "thigh_f": {
+      "file": "thigh_f.png",
+      "size": [
+        140,
+        191
+      ],
+      "pivot": [
+        68,
+        20
+      ],
+      "source_pos": [
+        84,
+        492
+      ],
+      "source_pivot": [
+        152,
+        512
+      ]
+    },
+    "shin_f": {
+      "file": "shin_f.png",
+      "size": [
+        137,
+        210
+      ],
+      "pivot": [
+        68,
+        34
+      ],
+      "source_pos": [
+        82,
+        612
+      ],
+      "source_pivot": [
+        150,
+        646
+      ]
+    },
+    "thigh_b": {
+      "file": "thigh_b.png",
+      "size": [
+        140,
+        191
+      ],
+      "pivot": [
+        68,
+        20
+      ],
+      "source_pos": [
+        84,
+        492
+      ],
+      "source_pivot": [
+        152,
+        512
+      ]
+    },
+    "shin_b": {
+      "file": "shin_b.png",
+      "size": [
+        137,
+        210
+      ],
+      "pivot": [
+        68,
+        34
+      ],
+      "source_pos": [
+        82,
+        612
+      ],
+      "source_pivot": [
+        150,
+        646
+      ]
+    },
+    "expr_blink": {
+      "file": "expr_blink.png",
+      "size": [
+        39,
+        53
+      ],
+      "pivot": [
+        -31,
+        108
+      ],
+      "source_pos": [
+        183,
+        132
+      ],
+      "source_pivot": [
+        152,
+        240
+      ]
+    },
+    "expr_shout": {
+      "file": "expr_shout.png",
+      "size": [
+        43,
+        38
+      ],
+      "pivot": [
+        -38,
+        46
+      ],
+      "source_pos": [
+        190,
+        194
+      ],
+      "source_pivot": [
+        152,
+        240
+      ]
+    },
+    "expr_hurt": {
+      "file": "expr_hurt.png",
+      "size": [
+        50,
+        99
+      ],
+      "pivot": [
+        -31,
+        108
+      ],
+      "source_pos": [
+        183,
+        132
+      ],
+      "source_pivot": [
+        152,
+        240
+      ]
+    }
+  },
+  "front_parts": {
+    "ear_l": {
+      "file": "ear_l.png",
+      "size": [
+        74,
+        151
+      ],
+      "pivot": [
+        65,
+        87
+      ],
+      "source_pos": [
+        35,
+        45
+      ],
+      "source_pivot": [
+        100,
+        132
+      ]
+    },
+    "ear_r": {
+      "file": "ear_r.png",
+      "size": [
+        92,
+        156
+      ],
+      "pivot": [
+        13,
+        82
+      ],
+      "source_pos": [
+        247,
+        50
+      ],
+      "source_pivot": [
+        260,
+        132
+      ]
+    },
+    "head": {
+      "file": "head.png",
+      "size": [
+        304,
+        248
+      ],
+      "pivot": [
+        145,
+        237
+      ],
+      "source_pos": [
+        35,
+        3
+      ],
+      "source_pivot": [
+        180,
+        240
+      ]
+    },
+    "body": {
+      "file": "body.png",
+      "size": [
+        330,
+        595
+      ],
+      "pivot": [
+        163,
+        588
+      ],
+      "source_pos": [
+        17,
+        228
+      ],
+      "source_pivot": [
+        180,
+        816
+      ]
+    },
+    "head_white": {
+      "file": "head_white.png",
+      "size": [
+        300,
+        240
+      ],
+      "pivot": [
+        149,
+        227
+      ],
+      "source_pos": [
+        16,
+        13
+      ],
+      "source_pivot": [
+        165,
+        240
+      ]
+    },
+    "body_dragontee": {
+      "file": "body_dragontee.png",
+      "size": [
+        275,
+        604
+      ],
+      "pivot": [
+        140,
+        584
+      ],
+      "source_pos": [
+        28,
+        232
+      ],
+      "source_pivot": [
+        168,
+        816
+      ]
+    }
+  },
+  "joints_rel_hip": {
+    "neck": [
+      0.0,
+      -272.0
+    ],
+    "shoulder": [
+      -16.0,
+      -186.0
+    ],
+    "elbow_rel_shoulder": [
+      0.0,
+      98.0
+    ],
+    "knee_rel_hip": [
+      -2.0,
+      134.0
+    ],
+    "ear_rel_neck": [
+      -28.0,
+      -92.0
+    ],
+    "drawstring_rel_hip": [
+      20.0,
+      -240.0
+    ],
+    "foot_ground_rel_hip": [
+      0.0,
+      304.0
+    ]
+  }
+}

@@ -49,6 +49,20 @@
 
 生成脚本见 `tools/gen_hero_anim.py`（不在游戏工程内，仅构建期使用），输出按目标高度 300px 归一化，兼顾清晰度与包体。
 
+### v2 骨骼动画（小黑·人 标杆）
+`assets/characters_v2/xiaohei_human/` 下是一套分层部件 + `rig_meta.json` 关节表，由 `scripts/anim_v2/character_rig_v2.gd`（`CharacterRigV2`）驱动：
+
+- **侧视骨骼**：躯干/头/耳/抽绳/双臂（含前臂）/双腿（含小腿）分层，按关节表旋转做跑步、行走、跳跃、两段普攻、封印、格挡、受击、倒地等动作；
+- **正视骨骼**：主界面/殿堂的展示视角，含 `classic` 与 `dragontee` 两套皮肤、白发觉醒形态；
+- **状态机**：带优先级与打断窗口、逐帧命中事件（`hit_frame`）、VFX/SFX 提示信号、动作超时兜底；
+- **残影对象池**、地面阴影、受击闪白、`HitstopController` 真实时间顿帧。
+
+接入方式：`HeroAnim.setup_hero(key, state, showcase, auto_reel)` 会**优先启用 v2 骨骼**（仅当 `CharacterRigV2.is_available()` 且角色为小黑·人），否则自动回退到烘焙动作表。`HeroAnim.use_v2_rig = false` 可一键回滚到逐帧版本。
+
+主界面与角色殿堂使用 `showcase = true`（正视视角）+ `auto_reel = true`，每 3.2 秒在 跑步 / 连段 / 技能 / 胜利 之间自动巡演。
+
+> 说明：本次仅补齐了 v2 代码依赖的辅助接口（`UIKit.add_material/key_sb/pulse_button/_bind_center_pivot`、`AudioManager.play_sfx` 的 `volume_db` 参数）与 `BattleFX` 的 14 个演出方法（冲击、斩击、爪痕、囚笼、传送门、法阵、准星、银丝、碎片、速度线、冲击框、飞行物、尘土、切入横幅），并按你的编排保留首领待机动画。
+
 ### 手机适配
 - **刘海屏安全区**：`DisplayServer.get_display_safe_area()` 换算成逻辑像素后作用到每个界面，避免内容被挖孔/圆角裁掉（桌面端不生效）。
 - **切后台暂停**：手机端失焦自动暂停场景树（嘿咻战记 14 秒倒计时不会在后台偷偷跑完），并立即落盘存档。

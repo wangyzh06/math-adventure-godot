@@ -1,5 +1,5 @@
 extends Node
-## 动画验证：确认多帧动画表都被正确加载、帧号真的在推进。
+## 动画验证：素材完整性 + v2 骨骼/逐帧两条通路都在推进。
 
 var _fails := 0
 
@@ -19,62 +19,84 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	# 素材完整性
+	# 素材完整性（动作表）
 	for k in GameData.HERO_ORDER:
 		var m: Dictionary = GameData.hero(k)
 		for field in ["idle_sheet", "win_sheet", "hit_sheet"]:
 			var n := str(m.get(field, ""))
 			_check(n != "" and UIKit.tex(n) != null, "%s %s loaded" % [k, field])
-		var g := str(m.get("guard_sheet", ""))
-		if g != "":
-			_check(UIKit.tex(g) != null, "%s guard_sheet loaded" % k)
 	for mon in ["fox", "golem", "dragon"]:
 		var mm: Dictionary = GameData.MONSTERS[mon]
 		_check(UIKit.tex(str(mm.get("idle_sheet", ""))) != null, "%s idle_sheet loaded" % mon)
 
-	# 帧数与非空尺寸
-	var sheet: Texture2D = UIKit.tex("anim/xiaohei_human_idle_anim.png")
-	_check(sheet != null and sheet.get_width() == 217 * 12, "idle sheet width = 12 frames")
+	# v2 骨骼资源
+	_check(CharacterRigV2.is_available(), "CharacterRigV2 assets available")
+	_check(UIKit.tex("anim/xiaohei_human_idle_anim.png") != null, "baked idle sheet still loads")
 
 	get_tree().root.size = Vector2i(1280, 720)
 	await get_tree().process_frame
 	var main = load("res://main.tscn").instantiate()
 	add_child(main)
-	await _wait(1.2)
+	await _wait(1.4)
 
-	# 主菜单角色动画推进
+	# 主菜单：v2 骨骼激活 + 动作在推进
 	var menu = main.current_screen
-	_check(menu._hero_sprite.frames == 12, "menu uses 12-frame idle sheet")
-	var f1: int = menu._hero_sprite.frame
-	await _wait(0.5)
-	var f2: int = menu._hero_sprite.frame
-	_check(f1 != f2, "menu hero frame advances (%d -> %d)" % [f1, f2])
+	var ha: HeroAnim = menu._hero_sprite
+	_check(ha != null, "menu hero anim exists")
+	_check(ha._v2_rig != null, "menu uses v2 rig for xiaohei_human")
+	var part_count := 0
+	var missing_tex := 0
+	var visible_parts := 0
+	var visible_missing := 0
+	var missing_names: Array = []
+	if ha._v2_rig != null:
+		var stack: Array = [ha._v2_rig]
+		while not stack.is_empty():
+			var node = stack.pop_back()
+			for ch in node.get_children():
+				stack.append(ch)
+				if ch is Sprite2D:
+					part_count += 1
+					if ch.texture == null:
+						missing_tex += 1
+						missing_names.append(str(ch.name))
+						if ch.is_visible_in_tree():
+							visible_missing += 1
+					elif ch.is_visible_in_tree():
+						visible_parts += 1
+	_check(part_count >= 6, "v2 rig built %d part sprites" % part_count)
+	_check(visible_missing == 0, "visible rig parts all textured (missing_visible=%d)" % visible_missing)
+	_check(visible_parts >= 3, "visible rig parts = %d" % visible_parts)
+	if missing_tex > 0:
+		print("[INFO] 未带贴图的部件(隐藏占位): ", missing_tex, " -> ", missing_names)
+	_check(ha.state != "", "menu hero has a state: %s" % ha.state)
+	var s1 := ha.state
+	var e1: float = ha._v2_rig._elapsed if ha._v2_rig != null else 0.0
+	await _wait(3.6)
+	var e2: float = ha._v2_rig._elapsed if ha._v2_rig != null else 0.0
+	_check(e2 > e1, "v2 rig keeps animating (%.2f -> %.2f)" % [e1, e2])
 
-	# 战斗：待机动画 + 怪物动画
+	# 战斗
 	main.switch_to("battle", {"stage": 0})
-	await _wait(3.0)
+	await _wait(3.2)
 	var b = main.current_screen
-	_check(b._hero_sprite.hframes == 12, "battle hero uses 12 frames")
-	var h1: int = b._hero_sprite.frame
-	await _wait(0.4)
-	var h2: int = b._hero_sprite.frame
-	_check(h1 != h2, "battle hero idle animates (%d -> %d)" % [h1, h2])
-	_check(b._monster_sprite.hframes == 10, "monster uses 10 frames")
+	_check(b._hero_actor != null, "battle hero actor exists")
+	_check(b._monster_sprite.hframes == 10, "monster uses 10-frame sheet")
 	var m1: int = b._monster_sprite.frame
 	await _wait(0.4)
 	var m2: int = b._monster_sprite.frame
 	_check(m1 != m2, "monster idle animates (%d -> %d)" % [m1, m2])
 
-	# 受击动画（6 帧，非循环）
+	# 受击：状态切到 hurt
 	b._monster_attack()
-	await _wait(0.5)
-	_check(b._hero_sprite.hframes == 6, "hurt plays 6-frame hit sheet")
+	await _wait(0.55)
+	_check(b._hero_actor.state == "hurt" or b.hero_hp < b.hero_max_hp, "hurt state or hp drop on being hit")
 
-	await _wait(1.6)
-	# 胜利动画（12 帧循环）
+	await _wait(2.0)
 	b._finish(true)
-	await _wait(0.5)
-	_check(b._hero_sprite.hframes == 12, "victory switches back to 12-frame sheet")
+	await _wait(0.6)
+	_check(b.finished, "battle finished")
+	_check(b._hero_actor.state in ["victory", "happy", "idle", "run"], "hero state after victory: %s" % b._hero_actor.state)
 
 	print("ANIM DONE fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)

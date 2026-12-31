@@ -83,6 +83,17 @@ func _run() -> void:
 	for i in 4:
 		await _shot("13_anim_menu_%d" % (i + 1))
 		await _wait(0.22)
+
+	# 诊断用：角色开/关两张图，用于确认骨骼确实渲染出可见像素
+	main.current_screen._hero_sprite.visible = true
+	await _wait(0.3)
+	await _shot("90_hero_on")
+	main.current_screen._hero_sprite.visible = false
+	await _wait(0.3)
+	await _shot("91_hero_off")
+	main.current_screen._hero_sprite.visible = true
+	await _wait(0.2)
+
 	main.switch_to("battle", {"stage": 0})
 	await _wait(2.6)
 	for i in 4:

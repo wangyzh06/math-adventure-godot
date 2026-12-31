@@ -276,12 +276,7 @@ func _refresh() -> void:
 	var hero_key := GameState.hero_key
 	var meta: Dictionary = GameData.hero(hero_key)
 	var st: Dictionary = GameState.hero_stats(hero_key)
-	var sheet_name := str(meta.get("idle_sheet", ""))
-	var sheet_frames := int(meta.get("idle_frames", 1))
-	if sheet_name == "" or UIKit.tex(sheet_name) == null:
-		sheet_name = str(meta["run"])
-		sheet_frames = int(meta.get("run_frames", 8))
-	_hero_sprite.set_sheet(UIKit.tex(sheet_name), sheet_frames, true, 9.0)
+	_hero_sprite.setup_hero(hero_key, "run", true, true)
 	_hero_glow.texture = UIKit.dot_tex(meta["accent"])
 	_hero_glow.modulate = Color(1, 1, 1, 0.45)
 	_hero_name.text = str(meta["name"])

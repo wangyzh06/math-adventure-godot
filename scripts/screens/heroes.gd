@@ -183,12 +183,7 @@ func _rebuild() -> void:
 	var meta: Dictionary = GameData.hero(key)
 	var st: Dictionary = GameState.hero_stats(key)
 	var accent: Color = meta["accent"]
-	var sheet_name := str(meta.get("idle_sheet", ""))
-	var sheet_frames := int(meta.get("idle_frames", 1))
-	if sheet_name == "" or UIKit.tex(sheet_name) == null:
-		sheet_name = str(meta["run"])
-		sheet_frames = int(meta.get("run_frames", 8))
-	_sprite.set_sheet(UIKit.tex(sheet_name), sheet_frames, true, 9.0)
+	_sprite.setup_hero(key, "run", true, true)
 	_glow.texture = UIKit.dot_tex(accent)
 	_name_l.text = str(meta["name"])
 	_name_l.label_settings.font_color = UIKit.TEXT

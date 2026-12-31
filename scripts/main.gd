@@ -19,6 +19,7 @@ var _toast_layer: CanvasLayer
 var _toast_box: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
+var _safe_insets := Vector4.ZERO
 
 
 func _ready() -> void:
@@ -29,8 +30,31 @@ func _ready() -> void:
 	theme = th
 	_build_overlays()
 	GameState.toast.connect(_show_toast)
+	_compute_safe_area()
 	AudioManager.play_bgm("camp")
 	switch_to("menu", {}, true)
+
+
+func _compute_safe_area() -> void:
+	if not (OS.has_feature("mobile") or OS.get_name() == "Android" or OS.get_name() == "iOS"):
+		return
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		return
+	var safe := DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		return
+	if safe.position.x <= 0 and safe.position.y <= 0 and safe.size == win:
+		return
+	var vp := get_viewport_rect().size
+	var sx := vp.x / float(win.x)
+	var sy := vp.y / float(win.y)
+	_safe_insets = Vector4(
+		float(maxi(0, safe.position.x)) * sx,
+		float(maxi(0, safe.position.y)) * sy,
+		float(maxi(0, win.x - safe.end.x)) * sx,
+		float(maxi(0, win.y - safe.end.y)) * sy
+	)
 
 
 func _build_overlays() -> void:
@@ -110,6 +134,11 @@ func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> 
 	scr.set("args", args)
 	add_child(scr)
 	scr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _safe_insets != Vector4.ZERO:
+		scr.offset_left = _safe_insets.x
+		scr.offset_top = _safe_insets.y
+		scr.offset_right = -_safe_insets.z
+		scr.offset_bottom = -_safe_insets.w
 	if scr.has_signal("navigate"):
 		scr.connect("navigate", Callable(self, "_on_screen_navigate"))
 	current_screen = scr
@@ -127,8 +156,30 @@ func _on_screen_navigate(target: String, args: Dictionary = {}) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		_handle_back()
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_handle_back()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_on_app_pause()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_on_app_resume()
+
+
+func _on_app_pause() -> void:
+	GameState.save_game()
+	if not OS.has_feature("mobile"):
+		return
+	if current_screen != null and current_screen.has_method("on_app_pause"):
+		current_screen.call("on_app_pause")
+	get_tree().paused = true
+
+
+func _on_app_resume() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	get_tree().paused = false
+	if current_screen != null and current_screen.has_method("on_app_resume"):
+		current_screen.call("on_app_resume")
 
 
 func _handle_back() -> void:

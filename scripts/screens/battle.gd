@@ -73,6 +73,8 @@ var _monster_base_pos := Vector2.ZERO
 var _hero_base_scale := Vector2.ONE
 var _monster_base_scale := Vector2.ONE
 var _intro_playing := false
+var _stance_t := 0.0
+var _stance_up := false
 var _result_layer: CanvasLayer = null
 
 
@@ -1229,6 +1231,11 @@ func _process(delta: float) -> void:
 		_hero_sprite.rotation = sin(_t * 1.5) * 0.012
 		var hb := 1.0 + 0.022 * sin(_t * 2.8)
 		_hero_sprite.scale = Vector2(_hero_base_scale.x * hb, _hero_base_scale.y / hb)
+		# 战斗待机「架势循环」：每 2.6 秒换一次重心，有 guard 立绘的角色还会切换姿势
+		_stance_t += delta
+		if _stance_t > 2.6:
+			_stance_t = 0.0
+			_cycle_stance()
 	if _monster_sprite != null and not _monster_busy:
 		_monster_sprite.position.y = _monster_base_pos.y + sin(_t * 1.7 + 1.0) * 7.0
 		_monster_sprite.rotation = sin(_t * 1.1) * 0.01
@@ -1245,3 +1252,21 @@ func _process(delta: float) -> void:
 		_ult_btn.pivot_offset = _ult_btn.size * 0.5
 		var s := 1.0 + 0.04 * sin(_t * 5.0)
 		_ult_btn.scale = Vector2(s, s)
+
+
+func _cycle_stance() -> void:
+	if _hero_sprite == null or _hero_busy or finished:
+		return
+	_stance_up = not _stance_up
+	var guard_asset := str(hero_meta.get("guard", ""))
+	if guard_asset != "":
+		_set_hero_texture(guard_asset if _stance_up else hero_meta["idle"], 1)
+	# 重心转移：横向微移 + 压扁拉伸
+	var dx := 9.0 if _stance_up else -9.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_hero_sprite, "position:x", _hero_base_pos.x + dx, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_hero_sprite, "rotation", (0.035 if _stance_up else -0.02), 0.18)
+	tw.tween_property(_hero_sprite, "scale", Vector2(_hero_base_scale.x * 1.03, _hero_base_scale.y * 0.97), 0.14)
+	tw.chain().tween_property(_hero_sprite, "position:x", _hero_base_pos.x, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().parallel().tween_property(_hero_sprite, "rotation", 0.0, 0.55)
+	tw.chain().parallel().tween_property(_hero_sprite, "scale", _hero_base_scale, 0.35)

@@ -213,6 +213,9 @@ static func clickable(c: Control, cb: Callable, hover_scale: float = 1.02) -> vo
 	c.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	c.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			AudioManager.play_sfx("click", randf_range(0.96, 1.06))
+			if GameState.haptics_enabled:
+				Input.vibrate_handheld(8)
 			cb.call()
 			c.accept_event()
 	)

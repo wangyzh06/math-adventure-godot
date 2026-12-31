@@ -462,8 +462,14 @@ func _on_wrong(timeout: bool) -> void:
 	_answer_label.label_settings.font_color = UIKit.ROSE
 	GameState.save_game()
 	await get_tree().create_timer(3.2).timeout
+	while get_tree().paused:
+		await get_tree().process_frame
 	_feedback_panel.visible = false
 	_new_problem()
+
+
+func on_app_pause() -> void:
+	GameState.save_game()
 
 
 func _show_reward(text: String) -> void:

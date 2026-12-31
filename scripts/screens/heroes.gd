@@ -183,7 +183,7 @@ func _rebuild() -> void:
 	var meta: Dictionary = GameData.hero(key)
 	var st: Dictionary = GameState.hero_stats(key)
 	var accent: Color = meta["accent"]
-	_sprite.setup_hero(key, "run", true, true)
+	_sprite.setup_hero(key, "run", false, true)
 	_glow.texture = UIKit.dot_tex(accent)
 	_name_l.text = str(meta["name"])
 	_name_l.label_settings.font_color = UIKit.TEXT

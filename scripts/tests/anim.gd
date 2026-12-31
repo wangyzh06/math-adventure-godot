@@ -98,5 +98,45 @@ func _run() -> void:
 	_check(b.finished, "battle finished")
 	_check(b._hero_actor.state in ["victory", "happy", "idle", "run"], "hero state after victory: %s" % b._hero_actor.state)
 
+	# 四角色 v2 播放器覆盖检查
+	main.switch_to("menu", {})
+	await _wait(0.8)
+	_check_all_heroes(main)
+
+	# UI 可读性回归：字体应为带字重的 FontVariation，主页小字已精简
+	var ui_font := UIKit.font()
+	_check(ui_font is FontVariation, "UI 字体为 FontVariation（带字重）")
+	if ui_font is FontVariation:
+		var w: int = int(ui_font.variation_opentype.get(0x77676874, 0))
+		_check(w >= 600, "字重 wght=%d (>=600)" % w)
+	var small_count := 0
+	var stack2: Array = [main.current_screen]
+	while not stack2.is_empty():
+		var nd = stack2.pop_back()
+		for ch2 in nd.get_children():
+			stack2.append(ch2)
+			if ch2 is Label and ch2.text.strip_edges() != "":
+				var ls: LabelSettings = ch2.label_settings
+				if ls != null and ls.font_size < UIKit.fs(15):
+					small_count += 1
+	_check(small_count <= 3, "主页小字数量 = %d (<=3)" % small_count)
+	# 嘿咻可爱棋子已替换
+	main.switch_to("heixiu", {})
+	await _wait(0.9)
+	_check(main.current_screen._pawn is HeixiuPawn, "嘿咻棋子为程序化可爱猫团")
+	_check(main.current_screen.has_method("_settle_stars"), "嘿咻有结算星级逻辑")
+
 	print("ANIM DONE fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)
+
+
+func _check_all_heroes(main: Control) -> void:
+	for k in GameData.HERO_ORDER:
+		var probe := HeroAnim.new()
+		probe.size = Vector2(240, 282)
+		main.add_child(probe)
+		probe.setup_hero(k, "run", true, false)
+		var has_rig := probe._v2_rig != null and probe._v2_rig.visible
+		var has_sakuga := probe._sakuga_actor != null and probe._sakuga_actor.visible
+		_check(has_rig or has_sakuga, "%s 使用 v2 播放器 (rig=%s sakuga=%s)" % [k, has_rig, has_sakuga])
+		probe.queue_free()

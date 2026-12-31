@@ -29,6 +29,7 @@ var best_combo_run := 0
 var correct_count := 0
 var wrong_count := 0
 var ult_gauge := 0.0
+const ULT_COST := 62.0
 var busy := false
 var finished := false
 var _t := 0.0
@@ -63,6 +64,8 @@ var _hint_used := false
 var _question_counter: Label
 var _combo_label: Label
 var _ult_btn: Button
+var _ult_preview: PanelContainer
+var _ult_preview_img: TextureRect
 var _monster_hp_bar: ProgressBar
 var _monster_name: Label
 var _hero_status: Label
@@ -366,6 +369,23 @@ func _build() -> void:
 	_combo_label = UIKit.label("连击 ×0", 18, UIKit.GOLD)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_panel.add_child(_combo_label)
+	# 奥义预览：角色奥义立绘，充满后点亮
+	_ult_preview = PanelContainer.new()
+	_ult_preview.custom_minimum_size = Vector2(142, 66)
+	_ult_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_preview.clip_contents = true
+	_ult_preview.add_theme_stylebox_override("panel",
+		UIKit.sb(Color(0.03, 0.05, 0.09, 0.82), 14,
+			Color(hero_meta["accent2"].r, hero_meta["accent2"].g, hero_meta["accent2"].b, 0.45), 1, 3))
+	right_col.add_child(_ult_preview)
+	var ult_tex := UIKit.tex(str(hero_meta.get("ult_img", "")))
+	_ult_preview_img = TextureRect.new()
+	_ult_preview_img.texture = ult_tex
+	_ult_preview_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ult_preview_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_ult_preview_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ult_preview_img.modulate = Color(1, 1, 1, 0.45)
+	_ult_preview.add_child(_ult_preview_img)
 	_ult_btn = Button.new()
 	_ult_btn.text = "奥义 0%"
 	_ult_btn.focus_mode = Control.FOCUS_NONE
@@ -748,7 +768,7 @@ func _handle_result(res: Dictionary) -> void:
 		correct_count += 1
 		var bonus_crit: bool = res.get("bonus_crit", false)
 		GameState.record_answer(true, bonus_crit, combo)
-		ult_gauge = minf(100.0, ult_gauge + 16.0 + (8.0 if bonus_crit else 0.0))
+		ult_gauge = minf(ULT_COST, ult_gauge + 16.0 + (8.0 if bonus_crit else 0.0))
 		_update_hud()
 		AudioManager.play_sfx("correct", 1.0 + minf(0.18, float(combo) * 0.02))
 		if bonus_crit:
@@ -852,7 +872,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	_cam_focus(1.07, Vector2(20, 12))
 	_fx.rune_circle(_hero_center(), c2, 98.0, 0.44)
 	AudioManager.play_sfx("lock_on", 0.94, -1.0)
-	await get_tree().create_timer(0.14).timeout
+	await get_tree().create_timer(0.217).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	# ② 8 帧火影跑 + 传送门闪逝
@@ -868,7 +888,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	_fx.portal(_hero_center() + Vector2(20, 0), c2, 82.0, 0.42)
 	AudioManager.play_sfx("teleport", 1.02, 0.5)
 	_hero_actor.modulate.a = 0.0
-	await get_tree().create_timer(0.06).timeout
+	await get_tree().create_timer(0.093).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	# ③ 敌前传送门破出 + 4 帧连招动画（拳→腾空飞踢→双掌）+ 赛璐珞斩击/爆炸序列帧
@@ -881,7 +901,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	AudioManager.play_sfx("impact", 1.04, 0.5)
 	_fx.fx_slash_anim(mpos + Vector2(-24, 0), c2, 240.0, -0.25, 0.24)
 	_hit_monster(int(round(dmg * 0.36)), false, true)
-	await get_tree().create_timer(0.11).timeout
+	await get_tree().create_timer(0.171).timeout
 	if finished or monster_hp <= 0:
 		_cam_focus(1.0, Vector2.ZERO)
 		return
@@ -893,7 +913,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	_fx.shards(mpos, c2, 16 if is_crit else 10, 540.0, 1.1)
 	_hit_monster(int(round(dmg * 0.64)), is_crit)
 	_apply_impact_feel(is_crit)
-	await get_tree().create_timer(0.16).timeout
+	await get_tree().create_timer(0.248).timeout
 	if finished or monster_hp <= 0:
 		_cam_focus(1.0, Vector2.ZERO)
 		return
@@ -905,7 +925,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	_fx.speedlines(mpos, c2, 0.26, 20)
 	if is_crit:
 		_hit_monster(int(round(dmg * 0.22)), false, true)
-	await get_tree().create_timer(0.18).timeout
+	await get_tree().create_timer(0.279).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	# ⑤ 传送回位
@@ -914,7 +934,7 @@ func _attack_xiaohei_human(dmg: int, is_crit: bool) -> void:
 	_hero_actor.position = home
 	_cam_focus(1.0, Vector2.ZERO)
 	_fx.portal(_hero_center(), c1, 72.0, 0.32)
-	await get_tree().create_timer(0.14).timeout
+	await get_tree().create_timer(0.217).timeout
 
 
 func _attack_xiaohei_cat(dmg: int, is_crit: bool) -> void:
@@ -927,7 +947,7 @@ func _attack_xiaohei_cat(dmg: int, is_crit: bool) -> void:
 	_cam_focus(1.08, Vector2(14, 12))
 	_fx.ring(_hero_center(), c2, 95.0, 0.28, 6.0)
 	AudioManager.play_sfx("pounce", 1.08, 0.0)
-	await get_tree().create_timer(0.12).timeout
+	await get_tree().create_timer(0.186).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	# ② Z 字三连扑击（4 帧连招依次切换）
@@ -958,7 +978,7 @@ func _attack_xiaohei_cat(dmg: int, is_crit: bool) -> void:
 		if monster_hp <= 0:
 			_cam_focus(1.0, Vector2.ZERO)
 			return
-		await get_tree().create_timer(0.08).timeout
+		await get_tree().create_timer(0.124).timeout
 	# ③ 开心跳跃回位
 	_hero_actor.play_state("victory", false)
 	_cam_focus(1.0, Vector2.ZERO)
@@ -980,7 +1000,7 @@ func _attack_wuxian(dmg: int, is_crit: bool) -> void:
 	for i in 5:
 		var offset := Vector2(randf_range(-30, 30), (float(i) - 2.0) * 32.0)
 		_fx.projectile(_hero_center() + offset * 0.6, mpos + Vector2(0, offset.y * 0.4), c2, 0.22 + float(i) * 0.03, "blade", 32.0)
-	await get_tree().create_timer(0.22).timeout
+	await get_tree().create_timer(0.341).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	AudioManager.play_sfx("impact", 1.12, 0.5)
@@ -998,7 +1018,7 @@ func _attack_wuxian(dmg: int, is_crit: bool) -> void:
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_hero_actor.set_pose_frame("combo", 1)
-	await get_tree().create_timer(0.08).timeout
+	await get_tree().create_timer(0.124).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_hero_actor.set_pose_frame("combo", 2)
@@ -1011,11 +1031,11 @@ func _attack_wuxian(dmg: int, is_crit: bool) -> void:
 	AudioManager.play_sfx("impact_crit" if is_crit else "shatter", 0.94, 1.5)
 	_hit_monster(int(round(dmg * 0.68)), is_crit)
 	_apply_impact_feel(is_crit)
-	await get_tree().create_timer(0.16).timeout
+	await get_tree().create_timer(0.248).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_hero_actor.set_pose_frame("combo", 3)
-	await get_tree().create_timer(0.14).timeout
+	await get_tree().create_timer(0.217).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_cam_focus(1.0, Vector2.ZERO)
@@ -1036,7 +1056,7 @@ func _attack_luye(dmg: int, is_crit: bool) -> void:
 	_fx.tether(_hero_center() + Vector2(40, -10), mpos, c2, 0.68, 4.0)
 	_fx.reticle(mpos, UIKit.ROSE, c2, 112.0, 0.56)
 	AudioManager.play_sfx("lock_on", 1.15, 1.0)
-	await get_tree().create_timer(0.20).timeout
+	await get_tree().create_timer(0.310).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	# ② 战术突进 + 4 帧肘击→高回旋踢连招
@@ -1051,7 +1071,7 @@ func _attack_luye(dmg: int, is_crit: bool) -> void:
 	_hero_actor.set_pose_frame("combo", 1)
 	_fx.fx_slash_anim(mpos + Vector2(-20, 4), c1, 220.0, 0.25, 0.20)
 	_hit_monster(int(round(dmg * 0.30)), false, true)
-	await get_tree().create_timer(0.10).timeout
+	await get_tree().create_timer(0.155).timeout
 	if finished or monster_hp <= 0:
 		_cam_focus(1.0, Vector2.ZERO)
 		return
@@ -1062,7 +1082,7 @@ func _attack_luye(dmg: int, is_crit: bool) -> void:
 	_fx.fx_impact_anim(mpos, c2, 260.0, 0.30)
 	_hit_monster(int(round(dmg * 0.70)), is_crit)
 	_apply_impact_feel(is_crit)
-	await get_tree().create_timer(0.16).timeout
+	await get_tree().create_timer(0.248).timeout
 	if finished or monster_hp <= 0:
 		_cam_focus(1.0, Vector2.ZERO)
 		return
@@ -1071,7 +1091,7 @@ func _attack_luye(dmg: int, is_crit: bool) -> void:
 	_fx.cage(mpos, c2, 114.0, 0.46, 10)
 	AudioManager.play_sfx("shatter", 1.08, 1.0)
 	_fx.shards(mpos, c1, 18, 560.0, 1.1)
-	await get_tree().create_timer(0.20).timeout
+	await get_tree().create_timer(0.310).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_cam_focus(1.0, Vector2.ZERO)
@@ -1089,7 +1109,7 @@ func _apply_impact_feel(is_crit: bool) -> void:
 		_shake(0.88)
 		_tilt_amount = 0.025 if randf() > 0.5 else -0.025
 		_hitstop_time = 0.065
-		HitstopController.trigger(0.065, 1.0)
+		HitstopController.trigger(0.095, 1.0)
 		_flash_screen(Color(1.0, 0.96, 0.80), 0.36, 0.26)
 	else:
 		_shake(0.42)
@@ -1155,7 +1175,7 @@ func _monster_attack() -> void:
 	_shake(0.72)
 	_tilt_amount = -0.020
 	_hitstop_time = 0.048
-	HitstopController.trigger(0.048, 0.85)
+	HitstopController.trigger(0.075, 0.85)
 	_flash_screen(Color(0.92, 0.12, 0.18), 0.38, 0.28)
 	var knock := create_tween()
 	knock.tween_property(_hero_actor, "position", home + Vector2(-54, -6), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1203,7 +1223,7 @@ func _monster_defeat() -> void:
 
 
 func _on_ult_pressed() -> void:
-	if busy or finished or ult_gauge < 100.0 or _ult_playing:
+	if busy or finished or ult_gauge < ULT_COST or _ult_playing:
 		return
 	busy = true
 	_ult_playing = true
@@ -1270,15 +1290,21 @@ func _update_hud() -> void:
 	_combo_label.label_settings.font_color = UIKit.GOLD if combo >= 2 else Color(0.76, 0.82, 0.90)
 	if combo >= 2:
 		UIKit.pop(_combo_label, 1.24)
-	_ult_btn.text = "奥义就绪！" if ult_gauge >= 100.0 else "奥义 %d%%" % int(ult_gauge)
-	_ult_btn.disabled = ult_gauge < 100.0 or finished
+	_ult_btn.text = "奥义就绪！" if ult_gauge >= ULT_COST else "奥义 %d%%" % int(round(ult_gauge / ULT_COST * 100.0))
+	_ult_btn.disabled = ult_gauge < ULT_COST or finished
 	_update_ult_style()
 
 
 func _update_ult_style() -> void:
 	if _ult_btn == null:
 		return
-	var ready := ult_gauge >= 100.0
+	var ready := ult_gauge >= ULT_COST
+	if _ult_preview_img != null:
+		var target_a := 1.0 if ready else 0.45
+		if absf(_ult_preview_img.modulate.a - target_a) > 0.02:
+			create_tween().tween_property(_ult_preview_img, "modulate:a", target_a, 0.18)
+	if _ult_preview != null:
+		_ult_preview.modulate = Color(1, 1, 1, 1.0) if ready else Color(0.86, 0.9, 0.96, 0.86)
 	if ready:
 		_ult_btn.add_theme_stylebox_override("normal", UIKit.key_sb(Color(1.0, 0.82, 0.28, 0.98), 16, Color(1, 0.97, 0.78), 2, 5, 6, 10, 8, Color(1.0, 0.82, 0.28, 0.45)))
 		_ult_btn.add_theme_stylebox_override("hover", UIKit.key_sb(Color(1.0, 0.90, 0.48, 1.0), 16, Color(1, 1, 0.88), 2, 5, 6, 10, 10, Color(1.0, 0.9, 0.4, 0.55)))
@@ -1376,6 +1402,10 @@ func _finish(victory: bool) -> void:
 		return
 	finished = true
 	busy = true
+	# 过关保留部分奥义能量，不清空能量条
+	if victory and ult_gauge < ULT_COST:
+		ult_gauge = maxf(ult_gauge, ULT_COST * 0.5)
+		_update_hud()
 	var total := questions.size()
 	var stars := 0
 	if victory:
@@ -1565,7 +1595,7 @@ func _process(delta: float) -> void:
 	if _bg != null:
 		var sc_bg := 1.035 + 0.014 * sin(_t * 0.5)
 		_bg.scale = Vector2(sc_bg, sc_bg)
-	if _ult_btn != null and ult_gauge >= 100.0 and not finished:
+	if _ult_btn != null and ult_gauge >= ULT_COST and not finished:
 		UIKit._bind_center_pivot(_ult_btn)
 		var s := 1.0 + 0.05 * sin(_t * 6.0)
 		_ult_btn.scale = Vector2(s, s)

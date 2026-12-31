@@ -59,6 +59,16 @@ func _run() -> void:
 	await _wait(1.2)
 	await _shot("07_heixiu")
 
+	# 嘿咻结算（三星点亮 + 彩带）
+	main.current_screen.correct_total = 16
+	main.current_screen.wrong_total = 2
+	main.current_screen.best_combo = 7
+	main.current_screen.lap = 3
+	main.current_screen.cell = 9
+	main.current_screen._show_settlement()
+	await _wait(1.4)
+	await _shot("15_heixiu_settlement")
+
 	main.switch_to("codex", {})
 	await _wait(1.0)
 	await _shot("08_codex")
@@ -96,6 +106,11 @@ func _run() -> void:
 
 	main.switch_to("battle", {"stage": 0})
 	await _wait(2.6)
+	if main.current_screen.ult_gauge < 62.0:
+		main.current_screen.ult_gauge = 62.0
+		main.current_screen._update_hud()
+	await _wait(0.5)
+	await _shot("16_battle_ult_ready")
 	for i in 4:
 		await _shot("14_anim_battle_%d" % (i + 1))
 		await _wait(0.20)

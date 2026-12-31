@@ -65,6 +65,18 @@ func _run() -> void:
 	_vp = Rect2(Vector2.ZERO, main.get_viewport_rect().size)
 	print("viewport ", _vp.size)
 	_audit(main.current_screen, "menu")
+	# 定位主页最小宽度来源
+	var mstack: Array = [main.current_screen]
+	var wide: Array = []
+	while not mstack.is_empty():
+		var nd = mstack.pop_back()
+		for ch in nd.get_children():
+			mstack.append(ch)
+			if ch is Control:
+				var mw: float = ch.get_combined_minimum_size().x
+				if mw > 380.0:
+					wide.append("%s(min_w=%.0f)" % [ch.get_class(), mw])
+	print("  [menu min-width] ", ", ".join(wide.slice(0, 8)))
 
 	main.switch_to("map", {"focus": "latest"})
 	await _wait(0.8)

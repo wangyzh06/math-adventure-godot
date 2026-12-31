@@ -22,6 +22,7 @@ var _points_label: Label
 var _progress_label: Label
 var _fireflies: CPUParticles2D
 var _bg: TextureRect
+var _glow_burst := 0.0
 
 
 func _ready() -> void:
@@ -74,7 +75,7 @@ func _build() -> void:
 	brand_dot.custom_minimum_size = Vector2(10, 10)
 	brand_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(brand_dot)
-	var brand := UIKit.label("罗小黑战记 · 数学动作 RPG", 16, Color(0.78, 0.88, 0.95))
+	var brand := UIKit.label("罗小黑战记", 17, Color(0.86, 0.93, 1.0))
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(brand)
 	var cp := _currency_pill("金币", UIKit.GOLD)
@@ -101,12 +102,10 @@ func _build() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.05
 	content.add_child(left)
-	var title_l := UIKit.title("数学思维探险营", 64, Color(0.96, 0.98, 1.0))
+	var title_l := UIKit.title("数学思维探险营", 52, Color(0.96, 0.98, 1.0))
 	left.add_child(title_l)
-	var sub := UIKit.label("和罗小黑一起，用数学点亮六界星图", 21, Color(0.74, 0.92, 0.88))
+	var sub := UIKit.label("用数学点亮六界星图", 22, Color(0.82, 0.96, 0.92))
 	left.add_child(sub)
-	var intro := UIKit.label("六界 33 关 · 396 道精选题 · 动作战斗 + 口算飞行棋 + 角色养成", 15, UIKit.MUTED)
-	left.add_child(intro)
 	left.add_child(UIKit.spacer(0, 4))
 
 	# 角色展示卡
@@ -125,6 +124,7 @@ func _build() -> void:
 	_hero_glow.stretch_mode = TextureRect.STRETCH_SCALE
 	_hero_glow.position = Vector2(-4, 0)
 	_hero_glow.size = Vector2(260, 286)
+	_hero_glow.pivot_offset = Vector2(130, 143)
 	_hero_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_stage.add_child(_hero_glow)
 	_hero_sprite = HeroAnim.new()
@@ -133,6 +133,9 @@ func _build() -> void:
 	_hero_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_sprite.pivot_offset = Vector2(120, 141)
 	_hero_stage.add_child(_hero_sprite)
+	_hero_stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hero_stage.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_hero_stage.gui_input.connect(_on_hero_stage_input)
 
 	var hero_info := UIKit.vbox(8)
 	hero_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -140,16 +143,14 @@ func _build() -> void:
 	hero_row.add_child(hero_info)
 	_hero_name = UIKit.label("", 27, UIKit.TEXT)
 	hero_info.add_child(_hero_name)
-	_hero_title = UIKit.label("", 15, UIKit.TEAL)
+	_hero_title = UIKit.label("", 16, UIKit.TEAL)
 	hero_info.add_child(_hero_title)
-	_hero_tagline = UIKit.label("", 14, UIKit.MUTED, true)
-	_hero_tagline.custom_minimum_size = Vector2(260, 0)
-	hero_info.add_child(_hero_tagline)
+	_hero_tagline = UIKit.label("", 16, UIKit.MUTED, true)
 	_hero_stats = UIKit.hbox(8)
 	hero_info.add_child(_hero_stats)
 	var lv_row := UIKit.hbox(10)
 	hero_info.add_child(lv_row)
-	_level_label = UIKit.label("Lv.1", 15, UIKit.GOLD)
+	_level_label = UIKit.label("Lv.1", 16, UIKit.GOLD)
 	lv_row.add_child(_level_label)
 	_xp_bar = UIKit.progress(0, 100, UIKit.TEAL, 10)
 	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -161,7 +162,7 @@ func _build() -> void:
 
 	# 右列：三大模式
 	var right := UIKit.vbox(14)
-	right.custom_minimum_size = Vector2(500, 0)
+	right.custom_minimum_size = Vector2(470, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_stretch_ratio = 0.95
 	content.add_child(right)
@@ -184,11 +185,9 @@ func _build() -> void:
 	page.add_child(UIKit.divider(Color(1, 1, 1, 0.08)))
 	var bottom := UIKit.hbox(12)
 	page.add_child(bottom)
-	_progress_label = UIKit.label("", 14, UIKit.MUTED)
+	_progress_label = UIKit.label("", 15, UIKit.MUTED)
 	_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_progress_label)
-	var ver := UIKit.label("V%s · Godot 4.8 重构版" % GameData.VERSION, 13, Color(0.55, 0.62, 0.72))
-	bottom.add_child(ver)
 
 
 func _currency_pill(caption: String, color: Color) -> Array:
@@ -205,9 +204,7 @@ func _currency_pill(caption: String, color: Color) -> Array:
 	dot.custom_minimum_size = Vector2(8, 8)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(dot)
-	var cap := UIKit.label(caption, 13, Color(0.70, 0.78, 0.88))
-	h.add_child(cap)
-	var val := UIKit.label("0", 16, UIKit.TEXT)
+	var val := UIKit.label("0", 18, UIKit.TEXT)
 	h.add_child(val)
 	return [p, val]
 
@@ -237,7 +234,7 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(text_col)
 	text_col.add_child(UIKit.label(title_text, 27, UIKit.TEXT))
-	text_col.add_child(UIKit.label(desc, 14, UIKit.MUTED))
+	text_col.add_child(UIKit.label(desc, 15, UIKit.MUTED))
 	var arrow := UIKit.label("›", 40, Color(accent.r, accent.g, accent.b, 0.85))
 	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(arrow)
@@ -264,7 +261,6 @@ func _mini_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(col)
 	col.add_child(UIKit.label(title_text, 18, UIKit.TEXT))
-	col.add_child(UIKit.label(desc, 11, UIKit.MUTED, true))
 	UIKit.clickable(p, cb, 1.03)
 	return p
 
@@ -276,19 +272,18 @@ func _refresh() -> void:
 	var hero_key := GameState.hero_key
 	var meta: Dictionary = GameData.hero(hero_key)
 	var st: Dictionary = GameState.hero_stats(hero_key)
-	_hero_sprite.setup_hero(hero_key, "run", true, true)
+	_hero_sprite.setup_hero(hero_key, "run", false, true)
 	_hero_glow.texture = UIKit.dot_tex(meta["accent"])
 	_hero_glow.modulate = Color(1, 1, 1, 0.45)
 	_hero_name.text = str(meta["name"])
 	_hero_name.label_settings.font_color = UIKit.TEXT
 	_hero_title.text = "%s · %s" % [meta["title"], meta["element"]]
 	_hero_title.label_settings.font_color = meta["accent2"]
-	_hero_tagline.text = str(meta["tagline"])
 	for c in _hero_stats.get_children():
 		c.queue_free()
-	_hero_stats.add_child(UIKit.pill("攻击 %d" % st["atk"], UIKit.GOLD, 13))
-	_hero_stats.add_child(UIKit.pill("暴击 %d%%" % st["crit"], UIKit.ROSE, 13))
-	_hero_stats.add_child(UIKit.pill("生命 %d" % st["max_hp"], UIKit.GREEN, 13))
+	_hero_stats.add_child(UIKit.pill("攻击 %d" % st["atk"], UIKit.GOLD, 15))
+	_hero_stats.add_child(UIKit.pill("暴击 %d%%" % st["crit"], UIKit.ROSE, 15))
+	_hero_stats.add_child(UIKit.pill("生命 %d" % st["max_hp"], UIKit.GREEN, 15))
 	_level_label.text = "Lv.%d" % GameState.level
 	_xp_bar.max_value = GameState.level * 100
 	_xp_bar.value = GameState.xp
@@ -296,10 +291,35 @@ func _refresh() -> void:
 	for k in GameState.stage_stars:
 		if int(GameState.stage_stars[k]) > 0:
 			cleared += 1
-	_progress_label.text = "已通关 %d/%d 关   ·   累计 ★ %d/%d   ·   最高连击 %d   ·   累计答对 %d 题" % [
+	_progress_label.text = "通关 %d/%d   ·   ★ %d/%d   ·   最高连击 %d" % [
 		cleared, GameState.stages.size(), GameState.total_stars(), GameState.stages.size() * 3,
-		GameState.best_combo, GameState.total_correct,
+		GameState.best_combo,
 	]
+
+
+func _on_hero_stage_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_hero_stage.accept_event()
+		_play_hero_showcase()
+
+
+func _play_hero_showcase() -> void:
+	if _hero_sprite == null or not is_instance_valid(_hero_sprite):
+		return
+	_hero_sprite.play_flourish()
+	_glow_burst = 0.6
+	if GameState.haptics_enabled:
+		Input.vibrate_handheld(14)
+	# 光晕爆发 + 立绘弹跳，让点击有明确反馈
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_hero_glow, "modulate:a", 1.0, 0.10)
+	tw.tween_property(_hero_glow, "scale", Vector2(1.12, 1.12), 0.12)
+	tw.chain().tween_property(_hero_glow, "modulate:a", 0.45, 0.45)
+	tw.chain().parallel().tween_property(_hero_glow, "scale", Vector2.ONE, 0.45)
+	_hero_sprite.pivot_offset = _hero_sprite.size * 0.5
+	var pop := create_tween()
+	pop.tween_property(_hero_sprite, "scale", Vector2(1.08, 0.94), 0.08)
+	pop.tween_property(_hero_sprite, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
@@ -308,6 +328,8 @@ func _process(delta: float) -> void:
 		_hero_sprite.position.y = 2.0 + sin(_t * 2.0) * 3.0
 		_hero_sprite.rotation = sin(_t * 1.4) * 0.012
 	if _hero_glow != null:
-		_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
+		_glow_burst = maxf(0.0, _glow_burst - delta)
+		if _glow_burst <= 0.0:
+			_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
 	if _bg != null:
 		_bg.position.x = sin(_t * 0.12) * 8.0

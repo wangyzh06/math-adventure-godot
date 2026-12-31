@@ -7,7 +7,7 @@ const BG := Color(0.043, 0.063, 0.110)
 const PANEL := Color(0.067, 0.098, 0.169)
 const PANEL_2 := Color(0.086, 0.129, 0.216)
 const TEXT := Color(0.933, 0.957, 1.0)
-const MUTED := Color(0.624, 0.690, 0.788)
+const MUTED := Color(0.760, 0.812, 0.880)
 const TEAL := Color(0.369, 0.918, 0.831)
 const GOLD := Color(0.984, 0.749, 0.141)
 const ROSE := Color(0.984, 0.443, 0.522)
@@ -18,6 +18,7 @@ const PURPLE := Color(0.753, 0.518, 0.988)
 const FONT_SCALE := 1.28
 
 static var _font: Font = null
+static var _font_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
 static var _dot_cache: Dictionary = {}
 
@@ -27,14 +28,34 @@ static func fs(size: int) -> int:
 
 
 static func font() -> Font:
+	return font_weighted(620)
+
+
+static func font_weighted(weight: int) -> Font:
+	## 可变字体按字重取实例：默认 620 让中文在小字号下不发虚。
+	if _font_cache.has(weight):
+		return _font_cache[weight]
 	if _font == null:
 		_font = load("res://assets/fonts/NotoSansSC-VF.ttf")
-	return _font
+	var out: Font = _font
+	if _font != null and _font is FontFile:
+		var fv := FontVariation.new()
+		fv.base_font = _font
+		# OpenType 'wght' 标签字面值（TextServer.name_to_tag 在 4.8 非静态）
+		fv.variation_opentype = {0x77676874: weight}
+		fv.variation_embolden = 0.30
+		out = fv
+	_font_cache[weight] = out
+	return out
+
+
+static func font_title() -> Font:
+	return font_weighted(760)
 
 
 static func tex(name: String) -> Texture2D:
 	if not _tex_cache.has(name):
-		var p := "res://assets/images/" + name
+		var p := name if name.begins_with("res://") else "res://assets/images/" + name
 		if ResourceLoader.exists(p):
 			_tex_cache[name] = load(p)
 		else:
@@ -109,9 +130,12 @@ static func label(text: String, size: int = 18, color: Color = TEXT, wrap: bool 
 	var l := Label.new()
 	l.text = text
 	var ls := LabelSettings.new()
-	ls.font = font()
+	ls.font = font_weighted(640 if size <= 16 else 620)
 	ls.font_size = fs(size)
 	ls.font_color = color
+	ls.shadow_size = 2
+	ls.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	ls.shadow_offset = Vector2(0, 1)
 	l.label_settings = ls
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -122,7 +146,7 @@ static func label(text: String, size: int = 18, color: Color = TEXT, wrap: bool 
 static func title(text: String, size: int = 34, color: Color = TEXT) -> Label:
 	var l := label(text, size, color)
 	var ls := LabelSettings.new()
-	ls.font = font()
+	ls.font = font_title()
 	ls.font_size = fs(size)
 	ls.font_color = color
 	ls.outline_size = 8

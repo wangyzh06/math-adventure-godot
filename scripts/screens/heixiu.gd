@@ -26,7 +26,7 @@ var last_reward := {"coins": 0, "points": 0, "gems": 0, "xp_fruits": 0}
 var _board: Control
 var _cells: Array = []
 var _cell_centers: Array = []
-var _pawn: TextureRect
+var _pawn: HeixiuPawn
 var _pawn_glow: TextureRect
 var _expr_label: Label
 var _kind_pill_holder: Control
@@ -43,6 +43,7 @@ var _pos_label: Label
 var _lap_info: Label
 var _question_no_label: Label
 var _feedback_panel: Control
+var _settlement_open := false
 
 
 func _ready() -> void:
@@ -155,13 +156,10 @@ func _build() -> void:
 	_pawn_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pawn_glow.size = Vector2(120, 120)
 	_board.add_child(_pawn_glow)
-	_pawn = TextureRect.new()
-	_pawn.texture = UIKit.tex("heixiu_pawn.png")
-	_pawn.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_pawn.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_pawn = HeixiuPawn.new()
 	_pawn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pawn.size = Vector2(72, 72)
-	_pawn.pivot_offset = Vector2(36, 36)
+	_pawn.size = Vector2(84, 84)
+	_pawn.pivot_offset = Vector2(42, 42)
 	_board.add_child(_pawn)
 	_cell_centers.resize(17)
 
@@ -300,16 +298,108 @@ func _place_pawn(animated: bool) -> void:
 		tw.tween_property(_pawn, "scale", Vector2.ONE, 0.14).set_delay(0.12)
 	else:
 		_pawn.position = target
+	_pawn.airborne = 0.0
 	_pawn_glow.position = c - _pawn_glow.size * 0.5
 
 
 func _hop_to(target_cell: int) -> void:
+	if target_cell < 1 or target_cell > 16 or _cell_centers.size() < 17:
+		cell = clampi(target_cell, 1, 16)
+		return
+	var from_cell := cell
 	cell = target_cell
+	var from: Vector2 = (_cell_centers[from_cell] as Vector2) - _pawn.size * 0.5
+	var to: Vector2 = (_cell_centers[cell] as Vector2) - _pawn.size * 0.5
+	var arc := 58.0
+	var dur := 0.36
 	AudioManager.play_sfx("dice_hop", randf_range(0.95, 1.1))
-	_place_pawn(true)
-	await get_tree().create_timer(0.26).timeout
-	_pawn_glow.position = (_cell_centers[cell] as Vector2) - _pawn_glow.size * 0.5
+	# 起跳挤压
+	var takeoff := _pawn.create_tween()
+	takeoff.tween_property(_pawn, "scale", Vector2(0.86, 1.16), 0.07)
+	await takeoff.finished
+	var tw := _pawn.create_tween()
+	tw.tween_method(
+		func(t: float):
+			_pawn.position = from.lerp(to, t) + Vector2(0, -sin(PI * t) * arc)
+			_pawn.airborne = sin(PI * t)
+			_pawn_glow.position = from.lerp(to, t) + _pawn.size * 0.5 - _pawn_glow.size * 0.5
+			_pawn_glow.modulate.a = 0.7 - 0.4 * sin(PI * t),
+		0.0, 1.0, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	_pawn.airborne = 0.0
+	_pawn.position = to
+	_pawn_glow.position = to + _pawn.size * 0.5 - _pawn_glow.size * 0.5
+	# 落地压扁 + 尘土
+	var land := _pawn.create_tween()
+	land.tween_property(_pawn, "scale", Vector2(1.16, 0.84), 0.06)
+	land.tween_property(_pawn, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_dust_at(to + _pawn.size * 0.5)
+	AudioManager.play_sfx("impact", 1.5, -4.0)
+	await get_tree().create_timer(0.14).timeout
 	_update_board_info()
+
+
+func _dust_at(center: Vector2) -> void:
+	var p := CPUParticles2D.new()
+	p.texture = UIKit.dot_tex(Color(1, 1, 1))
+	p.position = center
+	p.amount = 10
+	p.lifetime = 0.45
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector2(0, -1)
+	p.spread = 75.0
+	p.gravity = Vector2(0, 260)
+	p.initial_velocity_min = 30.0
+	p.initial_velocity_max = 100.0
+	p.scale_amount_min = 0.04
+	p.scale_amount_max = 0.13
+	p.color = Color(0.85, 0.88, 0.95, 0.7)
+	_board.add_child(p)
+	p.emitting = true
+	get_tree().create_timer(0.8).timeout.connect(p.queue_free)
+
+
+func _play_lap_clear(finished_lap: int) -> void:
+	## 跑完一圈（过关）特效：金色彩带 + 庆祝动作 + 横幅 + 音效。
+	_pawn.celebrate(1.1)
+	AudioManager.play_sfx("victory", 1.1)
+	AudioManager.play_sfx("star_pop")
+	AudioManager.play_sfx("ult_boom", 1.2, -4.0)
+	if GameState.haptics_enabled:
+		Input.vibrate_handheld(26)
+	for i in 26:
+		var star := Panel.new()
+		star.add_theme_stylebox_override("panel", UIKit.sb(
+			Color(1.0, 0.84, 0.32, 0.95), 2, Color(1, 1, 1, 0.8), 1, 0))
+		star.size = Vector2(9, 9)
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var origin := Vector2(size.x * 0.5, size.y * 0.42)
+		star.position = origin
+		add_child(star)
+		var ang := randf_range(-PI, 0.0)
+		var dist := randf_range(180.0, 460.0)
+		var tw := star.create_tween().set_parallel(true)
+		tw.tween_property(star, "position",
+			origin + Vector2(cos(ang), sin(ang)) * dist + Vector2(0, 240), 0.9) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(star, "rotation", randf_range(-6.0, 6.0), 0.9)
+		tw.tween_property(star, "modulate:a", 0.0, 0.5).set_delay(0.45)
+		tw.chain().tween_callback(star.queue_free)
+	var banner := UIKit.title("第 %d 圈 · 完成！" % finished_lap, 44, UIKit.GOLD)
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.size = Vector2(size.x, 70)
+	banner.position = Vector2(0, size.y * 0.30)
+	banner.modulate.a = 0.0
+	banner.pivot_offset = banner.size * 0.5
+	add_child(banner)
+	var bt := banner.create_tween().set_parallel(true)
+	bt.tween_property(banner, "modulate:a", 1.0, 0.14)
+	bt.tween_property(banner, "scale", Vector2.ONE, 0.30).from(Vector2(0.6, 0.6)) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	bt.chain().tween_interval(0.75)
+	bt.chain().tween_property(banner, "modulate:a", 0.0, 0.3)
+	bt.chain().tween_callback(banner.queue_free)
 
 
 func _update_board_info() -> void:
@@ -419,7 +509,7 @@ func _on_correct() -> void:
 			session_rewards["coins"] += 30
 			session_rewards["gems"] += 1
 			_show_reward("完成第 %d 圈！圈奖励：金币 +30 · 灵晶 +1" % (lap - 1))
-			AudioManager.play_sfx("victory", 1.1)
+			_play_lap_clear(lap - 1)
 		await _hop_to(nxt)
 	_update_board_info()
 	GameState.save_game()
@@ -481,20 +571,66 @@ func _show_reward(text: String) -> void:
 
 
 func _confirm_exit() -> void:
-	var shell := UIKit.modal_shell(self, "结束挑战", 520, 0.72)
+	_show_settlement()
+
+
+func _settle_stars() -> int:
+	var answered := correct_total + wrong_total
+	if answered <= 0:
+		return 0
+	var acc := float(correct_total) / float(answered)
+	if acc >= 0.85 and correct_total >= 15:
+		return 3
+	if acc >= 0.70 and correct_total >= 8:
+		return 2
+	if correct_total >= 3:
+		return 1
+	return 0
+
+
+func _show_settlement() -> void:
+	if _settlement_open:
+		return
+	_settlement_open = true
+	var stars := _settle_stars()
+	var shell := UIKit.modal_shell(self, "嘿咻战记 · 结算", 640, 0.78)
 	var body: VBoxContainer = shell["body"]
-	var summary := "本局答对 %d 题，答错/超时 %d 题\n最高连击 ×%d · 得分 %d · 到达第 %d 圈第 %d 格\n本局累计奖励：金币 +%d · 积分 +%d · 灵晶 +%d · 灵果 +%d" % [
-		correct_total, wrong_total, best_combo, score, lap, cell,
-		int(session_rewards["coins"]), int(session_rewards["points"]), int(session_rewards["gems"]), int(session_rewards["xp_fruits"]),
-	]
-	body.add_child(UIKit.label(summary, 16, UIKit.TEXT, true))
+
+	# 三星逐颗点亮
+	var star_row := UIKit.hbox(18)
+	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(star_row)
+	var star_labels: Array = []
+	for i in 3:
+		var sl := UIKit.title("★" if i < stars else "☆", 56,
+			UIKit.GOLD if i < stars else Color(0.38, 0.44, 0.54))
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.custom_minimum_size = Vector2(66, 70)
+		sl.modulate.a = 0.25
+		sl.scale = Vector2(0.5, 0.5)
+		sl.pivot_offset = Vector2(33, 35)
+		star_row.add_child(sl)
+		star_labels.append(sl)
+
+	var answered := correct_total + wrong_total
+	var acc_pct: float = 0.0 if answered == 0 else round(float(correct_total) * 1000.0 / float(answered)) / 10.0
+	var stats_row := UIKit.hbox(10)
+	body.add_child(stats_row)
+	stats_row.add_child(_settle_block("答对", "%d 题" % correct_total, UIKit.TEAL))
+	stats_row.add_child(_settle_block("正确率", "%.1f%%" % acc_pct, UIKit.GREEN))
+	stats_row.add_child(_settle_block("最高连击", "×%d" % best_combo, UIKit.GOLD))
+	stats_row.add_child(_settle_block("到达", "第 %d 圈 %d 格" % [lap, cell], UIKit.BLUE))
+
+	var reward_l := UIKit.label("本局奖励：金币 +%d · 积分 +%d · 灵晶 +%d · 灵果 +%d" % [
+		int(session_rewards["coins"]), int(session_rewards["points"]),
+		int(session_rewards["gems"]), int(session_rewards["xp_fruits"]),
+	], 17, UIKit.TEXT, true)
+	reward_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(reward_l)
+
 	var row := UIKit.hbox(12)
 	body.add_child(row)
-	var stay := UIKit.button("继续挑战", UIKit.TEAL, true, 16, 46)
-	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stay.pressed.connect(func(): shell["close"].call())
-	row.add_child(stay)
-	var leave := UIKit.button("返回大厅", UIKit.GOLD, false, 16, 46)
+	var leave := UIKit.button("返回大厅", UIKit.GOLD, true, 17, 50)
 	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	leave.pressed.connect(func():
 		shell["close"].call()
@@ -502,6 +638,77 @@ func _confirm_exit() -> void:
 		navigate.emit("menu", {})
 	)
 	row.add_child(leave)
+	var stay := UIKit.button("再战一局", UIKit.TEAL, false, 17, 50)
+	stay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stay.pressed.connect(func():
+		shell["close"].call()
+		_settlement_open = false
+		correct_total = 0
+		wrong_total = 0
+		best_combo = 0
+		score = 0
+		lap = 1
+		cell = 1
+		session_rewards = {"coins": 0, "points": 0, "gems": 0, "xp_fruits": 0}
+		last_reward = {"coins": 0, "points": 0, "gems": 0, "xp_fruits": 0}
+		_place_pawn(false)
+		_update_board_info()
+		_new_problem()
+	)
+	row.add_child(stay)
+
+	# 星星逐颗点亮 + 音效
+	for i in stars:
+		var sl: Label = star_labels[i]
+		var tws := create_tween()
+		tws.tween_interval(0.25 + i * 0.28)
+		tws.tween_callback(func():
+			AudioManager.play_sfx("star_pop")
+			sl.modulate.a = 1.0
+			sl.scale = Vector2(1.7, 1.7)
+		)
+		tws.tween_property(sl, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 彩带庆祝
+	var conf := CPUParticles2D.new()
+	conf.texture = UIKit.dot_tex(Color(1, 1, 1), 32)
+	conf.amount = 70
+	conf.lifetime = 2.4
+	conf.one_shot = true
+	conf.explosiveness = 0.8
+	conf.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	conf.emission_rect_extents = Vector2(size.x * 0.42, 8)
+	conf.position = Vector2(size.x * 0.5, -12)
+	conf.gravity = Vector2(0, 360)
+	conf.initial_velocity_min = 70.0
+	conf.initial_velocity_max = 300.0
+	conf.spread = 55.0
+	conf.direction = Vector2(0, 1)
+	conf.scale_amount_min = 0.10
+	conf.scale_amount_max = 0.30
+	conf.color = UIKit.GOLD
+	add_child(conf)
+	conf.emitting = true
+	if stars >= 2:
+		AudioManager.play_sfx("victory", 1.05)
+		AudioManager.play_voice("sys", "clear")
+	else:
+		AudioManager.play_sfx("coin_reward")
+
+
+func _settle_block(caption: String, value: String, color: Color) -> PanelContainer:
+	var p := UIKit.panel(Color(0.055, 0.085, 0.145, 0.92), 14,
+		Color(color.r, color.g, color.b, 0.28), 1, 10)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := UIKit.vbox(2)
+	p.add_child(v)
+	var c := UIKit.label(caption, 13, UIKit.MUTED)
+	c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(c)
+	var val := UIKit.label(value, 20, color)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(val)
+	return p
 
 
 func handle_back() -> bool:

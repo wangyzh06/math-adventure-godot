@@ -178,13 +178,13 @@ func _character_card(c: Dictionary) -> PanelContainer:
 	var unlocked := GameState.unlocked_codex.has(c["id"])
 	var color: Color = c["color"]
 	var p := UIKit.panel(Color(0.045, 0.075, 0.13, 0.86), 18, Color(color.r, color.g, color.b, 0.35 if unlocked else 0.15), 1, 12)
-	p.custom_minimum_size = Vector2(0, 280)
+	p.custom_minimum_size = Vector2(0, 312)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := UIKit.vbox(5)
 	p.add_child(v)
 	# 立绘 / 字徽
 	var portrait_holder := Control.new()
-	portrait_holder.custom_minimum_size = Vector2(0, 110)
+	portrait_holder.custom_minimum_size = Vector2(0, 136)
 	v.add_child(portrait_holder)
 	var badge: PanelContainer = null
 	var glow := TextureRect.new()
@@ -194,19 +194,28 @@ func _character_card(c: Dictionary) -> PanelContainer:
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait_holder.add_child(glow)
 	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glow.modulate = Color(1, 1, 1, 0.25 if unlocked else 0.12)
-	if str(c.get("asset", "")) != "" and unlocked:
+	glow.modulate = Color(1, 1, 1, 0.32 if unlocked else 0.14)
+	if str(c.get("asset", "")) != "":
 		var tr := TextureRect.new()
 		tr.texture = UIKit.tex(str(c["asset"]))
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.modulate = Color(1, 1, 1, 1.0) if unlocked else Color(0.55, 0.58, 0.66, 0.75)
 		portrait_holder.add_child(tr)
 		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if not unlocked:
+			var lock_l := UIKit.label("未解锁", 13, Color(1, 1, 1, 0.85))
+			lock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lock_l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			lock_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait_holder.add_child(lock_l)
+			lock_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			lock_l.offset_bottom = -6
 	else:
 		badge = UIKit.panel(Color(color.r, color.g, color.b, 0.18), 999, Color(color.r, color.g, color.b, 0.65), 2, 0)
-		badge.custom_minimum_size = Vector2(80, 80)
-		badge.size = Vector2(80, 80)
+		badge.custom_minimum_size = Vector2(88, 88)
+		badge.size = Vector2(88, 88)
 		badge.position = Vector2(90, 12)
 		portrait_holder.add_child(badge)
 		var gl := UIKit.label(str(c["glyph"]), 38, color.lightened(0.25))
@@ -215,7 +224,7 @@ func _character_card(c: Dictionary) -> PanelContainer:
 		badge.add_child(gl)
 	portrait_holder.resized.connect(func():
 		if badge != null and is_instance_valid(badge):
-			badge.position = Vector2((portrait_holder.size.x - 80.0) * 0.5, 14)
+			badge.position = Vector2((portrait_holder.size.x - 88.0) * 0.5, 20)
 	)
 	v.add_child(UIKit.label(str(c["name"]), 17, UIKit.TEXT, true))
 	v.add_child(UIKit.label(str(c["tag"]), 11, UIKit.MUTED))
@@ -308,17 +317,42 @@ func _unlock(id: String, cost: int) -> void:
 
 
 func _show_character(c: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, str(c["name"]), 720)
+	var shell := UIKit.modal_shell(self, str(c["name"]), 820)
 	var body: VBoxContainer = shell["body"]
 	var color: Color = c["color"]
+	# 大图立绘（左）+ 档案文字（右）
+	var row := UIKit.hbox(16)
+	body.add_child(row)
+	var art_col := UIKit.vbox(8)
+	art_col.custom_minimum_size = Vector2(300, 0)
+	row.add_child(art_col)
+	var art := TextureRect.new()
+	art.texture = UIKit.tex(str(c.get("asset", ""))) if str(c.get("asset", "")) != "" else null
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.custom_minimum_size = Vector2(300, 320)
+	art_col.add_child(art)
+	var ult_path := str(c.get("ult_art", ""))
+	if ult_path != "" and UIKit.tex(ult_path) != null:
+		var ult_art := TextureRect.new()
+		ult_art.texture = UIKit.tex(ult_path)
+		ult_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ult_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		ult_art.custom_minimum_size = Vector2(300, 128)
+		ult_art.clip_contents = true
+		art_col.add_child(ult_art)
+		art_col.add_child(UIKit.label("奥义立绘", 13, color.lightened(0.2)))
+	var info := UIKit.vbox(10)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
 	var head := UIKit.hbox(10)
-	body.add_child(head)
+	info.add_child(head)
 	head.add_child(UIKit.pill(str(c["tag"]), color, 13))
 	head.add_child(UIKit.pill(str(c["ability"]), UIKit.TEAL, 13))
-	body.add_child(UIKit.label(str(c["faction"]), 15, UIKit.MUTED))
-	body.add_child(UIKit.label(str(c["desc"]), 17, UIKit.TEXT, true))
+	info.add_child(UIKit.label(str(c["faction"]), 15, UIKit.MUTED))
+	info.add_child(UIKit.label(str(c["desc"]), 17, UIKit.TEXT, true))
 	var quote := UIKit.label("「%s」" % str(c["quote"]), 18, color.lightened(0.25), true)
-	body.add_child(quote)
+	info.add_child(quote)
 
 
 func _show_boss(b: Dictionary) -> void:

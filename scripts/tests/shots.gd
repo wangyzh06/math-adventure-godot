@@ -77,5 +77,17 @@ func _run() -> void:
 	await _wait(0.5)
 	await _shot("12_more_chest")
 
+	# 动画连拍：同一画面连续 4 帧，用于直观确认动作在播放
+	main.switch_to("menu", {})
+	await _wait(1.0)
+	for i in 4:
+		await _shot("13_anim_menu_%d" % (i + 1))
+		await _wait(0.22)
+	main.switch_to("battle", {"stage": 0})
+	await _wait(2.6)
+	for i in 4:
+		await _shot("14_anim_battle_%d" % (i + 1))
+		await _wait(0.20)
+
 	print("SHOTS DONE")
 	get_tree().quit(0)

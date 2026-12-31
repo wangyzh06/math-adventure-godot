@@ -75,6 +75,11 @@ var _monster_base_scale := Vector2.ONE
 var _intro_playing := false
 var _stance_t := 0.0
 var _stance_up := false
+var _hero_anim_t := 0.0
+var _hero_anim_fps := 8.0
+var _hero_anim_loop := true
+var _monster_anim_t := 0.0
+var _monster_anim_fps := 8.0
 var _result_layer: CanvasLayer = null
 
 
@@ -126,12 +131,13 @@ func _play_intro() -> void:
 	tw.tween_property(_monster_glow, "modulate:a", 0.5, 0.5).set_delay(0.35)
 	await tw.finished
 	_run_anim = false
-	_set_hero_texture(hero_meta["idle"], 1)
+	_hero_idle_anim()
 	_hero_sprite.position = _hero_base_pos
 	_hero_sprite.scale = _hero_base_scale
 	_hero_busy = false
 	_monster_busy = false
 	_monster_sprite.scale = _monster_base_scale
+	_monster_idle_anim()
 	AudioManager.play_sfx("lock_on")
 	_fx.big_text(Vector2(size.x * 0.5, size.y * 0.24), "战斗开始！", hero_meta["accent2"], 58)
 	await get_tree().create_timer(0.45).timeout
@@ -202,7 +208,13 @@ func _build() -> void:
 	_hero_sprite.centered = true
 	_world_root.add_child(_hero_sprite)
 	_monster_sprite = Sprite2D.new()
-	_monster_sprite.texture = UIKit.tex(monster_meta["asset"])
+	var mon_sheet := str(monster_meta.get("idle_sheet", ""))
+	if mon_sheet != "" and UIKit.tex(mon_sheet) != null:
+		_monster_sprite.texture = UIKit.tex(mon_sheet)
+		_monster_sprite.hframes = int(monster_meta.get("idle_frames", 10))
+		_monster_anim_fps = 8.0
+	else:
+		_monster_sprite.texture = UIKit.tex(monster_meta["asset"])
 	_monster_sprite.centered = true
 	_world_root.add_child(_monster_sprite)
 
@@ -413,6 +425,39 @@ func _set_hero_texture(name: String, frames: int = 1) -> void:
 	_hero_sprite.vframes = 1
 	_hero_sprite.frame = 0
 	_scale_hero_texture()
+
+
+func _play_hero_anim(sheet: String, frames: int, fps: float, loop: bool) -> void:
+	if sheet == "" or frames <= 1:
+		return
+	var tex := UIKit.tex(sheet)
+	if tex == null:
+		return
+	_hero_sprite.texture = tex
+	_hero_sprite.hframes = frames
+	_hero_sprite.vframes = 1
+	_hero_sprite.frame = 0
+	_hero_anim_t = 0.0
+	_hero_anim_fps = fps
+	_hero_anim_loop = loop
+	_scale_hero_texture()
+
+
+func _hero_idle_anim() -> void:
+	_play_hero_anim(str(hero_meta.get("idle_sheet", "")), int(hero_meta.get("idle_frames", 1)), 9.0, true)
+
+
+func _monster_idle_anim() -> void:
+	var sheet := str(monster_meta.get("idle_sheet", ""))
+	if sheet == "":
+		return
+	if _monster_sprite.texture != UIKit.tex(sheet):
+		_monster_sprite.texture = UIKit.tex(sheet)
+		_monster_sprite.hframes = int(monster_meta.get("idle_frames", 10))
+		_monster_sprite.vframes = 1
+		_monster_sprite.scale = _monster_base_scale
+	_monster_sprite.frame = 0
+	_monster_anim_t = 0.0
 
 
 func _resized_notify() -> void:
@@ -765,7 +810,7 @@ func _hero_attack(bonus_crit: bool) -> void:
 	_spawn_afterimages(_hero_sprite, 3, 0.22, accent)
 	await ret_tw.finished
 	_run_anim = false
-	_set_hero_texture(hero_meta["idle"], 1)
+	_hero_idle_anim()
 	_hero_sprite.position = _hero_base_pos
 	_hero_sprite.scale = _hero_base_scale
 	_hero_busy = false
@@ -834,7 +879,11 @@ func _monster_attack() -> void:
 	tw.parallel().tween_property(_monster_sprite, "scale", _monster_base_scale * 0.94, 0.18)
 	await tw.finished
 	# ③ 命中：玩家换 hurt 图 + 后仰
-	_set_hero_texture(hero_meta["hurt"], 1)
+	var hit_sheet := str(hero_meta.get("hit_sheet", ""))
+	if hit_sheet != "" and UIKit.tex(hit_sheet) != null:
+		_play_hero_anim(hit_sheet, int(hero_meta.get("hit_frames", 6)), 16.0, false)
+	else:
+		_set_hero_texture(hero_meta["hurt"], 1)
 	hero_hp = max(0, hero_hp - 1)
 	_update_hud()
 	AudioManager.play_sfx("impact_crit")
@@ -861,7 +910,7 @@ func _monster_attack() -> void:
 	await back.finished
 	await hero_back.finished
 	_monster_busy = false
-	_set_hero_texture(hero_meta["idle"], 1)
+	_hero_idle_anim()
 	_hero_sprite.position = _hero_base_pos
 	_hero_sprite.rotation = 0.0
 
@@ -1058,6 +1107,9 @@ func _finish(victory: bool) -> void:
 	finished = true
 	busy = true
 	_run_anim = false
+	if victory:
+		_play_hero_anim(str(hero_meta.get("win_sheet", "")), int(hero_meta.get("win_frames", 12)), 10.0, true)
+		_hero_busy = false
 	var total := questions.size()
 	var stars := 0
 	if victory:
@@ -1226,21 +1278,34 @@ func _process(delta: float) -> void:
 	if _run_anim and _hero_sprite != null:
 		_frame_t += delta
 		_hero_sprite.frame = int(_frame_t * 18.0) % max(1, _hero_sprite.hframes)
+	elif _hero_sprite != null and _hero_sprite.hframes > 1 and not _hero_busy:
+		_hero_anim_t += delta * _hero_anim_fps
+		var hf := int(_hero_anim_t)
+		if _hero_anim_loop:
+			hf = hf % _hero_sprite.hframes
+		else:
+			hf = mini(hf, _hero_sprite.hframes - 1)
+		_hero_sprite.frame = hf
+	if _monster_sprite != null and _monster_sprite.hframes > 1:
+		_monster_anim_t += delta * _monster_anim_fps
+		_monster_sprite.frame = int(_monster_anim_t) % _monster_sprite.hframes
 	if _hero_sprite != null and not _hero_busy:
-		_hero_sprite.position.y = _hero_base_pos.y + sin(_t * 2.2) * 5.0
-		_hero_sprite.rotation = sin(_t * 1.5) * 0.012
-		var hb := 1.0 + 0.022 * sin(_t * 2.8)
-		_hero_sprite.scale = Vector2(_hero_base_scale.x * hb, _hero_base_scale.y / hb)
+		if _hero_sprite.hframes <= 1:
+			_hero_sprite.position.y = _hero_base_pos.y + sin(_t * 2.2) * 5.0
+			_hero_sprite.rotation = sin(_t * 1.5) * 0.012
+			var hb := 1.0 + 0.022 * sin(_t * 2.8)
+			_hero_sprite.scale = Vector2(_hero_base_scale.x * hb, _hero_base_scale.y / hb)
 		# 战斗待机「架势循环」：每 2.6 秒换一次重心，有 guard 立绘的角色还会切换姿势
 		_stance_t += delta
 		if _stance_t > 2.6:
 			_stance_t = 0.0
 			_cycle_stance()
 	if _monster_sprite != null and not _monster_busy:
-		_monster_sprite.position.y = _monster_base_pos.y + sin(_t * 1.7 + 1.0) * 7.0
-		_monster_sprite.rotation = sin(_t * 1.1) * 0.01
-		var mb := 1.0 + 0.018 * sin(_t * 2.1 + 0.7)
-		_monster_sprite.scale = Vector2(_monster_base_scale.x * mb, _monster_base_scale.y / mb)
+		if _monster_sprite.hframes <= 1:
+			_monster_sprite.position.y = _monster_base_pos.y + sin(_t * 1.7 + 1.0) * 7.0
+			_monster_sprite.rotation = sin(_t * 1.1) * 0.01
+			var mb := 1.0 + 0.018 * sin(_t * 2.1 + 0.7)
+			_monster_sprite.scale = Vector2(_monster_base_scale.x * mb, _monster_base_scale.y / mb)
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.38 + 0.10 * sin(_t * 2.4)
 	if _monster_glow != null and not finished:
@@ -1258,9 +1323,13 @@ func _cycle_stance() -> void:
 	if _hero_sprite == null or _hero_busy or finished:
 		return
 	_stance_up = not _stance_up
-	var guard_asset := str(hero_meta.get("guard", ""))
-	if guard_asset != "":
-		_set_hero_texture(guard_asset if _stance_up else hero_meta["idle"], 1)
+	var guard_sheet := str(hero_meta.get("guard_sheet", ""))
+	var has_guard := guard_sheet != "" and UIKit.tex(guard_sheet) != null
+	if has_guard:
+		if _stance_up:
+			_play_hero_anim(guard_sheet, int(hero_meta.get("guard_frames", 8)), 9.0, true)
+		else:
+			_hero_idle_anim()
 	# 重心转移：横向微移 + 压扁拉伸
 	var dx := 9.0 if _stance_up else -9.0
 	var tw := create_tween().set_parallel(true)
@@ -1270,3 +1339,9 @@ func _cycle_stance() -> void:
 	tw.chain().tween_property(_hero_sprite, "position:x", _hero_base_pos.x, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.chain().parallel().tween_property(_hero_sprite, "rotation", 0.0, 0.55)
 	tw.chain().parallel().tween_property(_hero_sprite, "scale", _hero_base_scale, 0.35)
+	if has_guard:
+		get_tree().create_timer(1.5).timeout.connect(func():
+			if is_instance_valid(_hero_sprite) and not _hero_busy and not finished:
+				_hero_idle_anim()
+				_stance_up = false
+		)

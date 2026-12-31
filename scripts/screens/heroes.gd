@@ -183,7 +183,12 @@ func _rebuild() -> void:
 	var meta: Dictionary = GameData.hero(key)
 	var st: Dictionary = GameState.hero_stats(key)
 	var accent: Color = meta["accent"]
-	_sprite.set_sheet(UIKit.tex(meta["run"]), int(meta.get("run_frames", 8)), true, 10.0)
+	var sheet_name := str(meta.get("idle_sheet", ""))
+	var sheet_frames := int(meta.get("idle_frames", 1))
+	if sheet_name == "" or UIKit.tex(sheet_name) == null:
+		sheet_name = str(meta["run"])
+		sheet_frames = int(meta.get("run_frames", 8))
+	_sprite.set_sheet(UIKit.tex(sheet_name), sheet_frames, true, 9.0)
 	_glow.texture = UIKit.dot_tex(accent)
 	_name_l.text = str(meta["name"])
 	_name_l.label_settings.font_color = UIKit.TEXT
@@ -381,8 +386,6 @@ func _open_gear_picker(slot: String) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if _sprite != null:
-		_sprite.position.y = (_stage.size.y - _sprite.size.y) * 0.5 + sin(_t * 2.0) * 5.0
-		var breathe := 1.0 + 0.016 * sin(_t * 2.6)
-		_sprite.scale = Vector2(breathe, breathe)
+		_sprite.position.y = (_stage.size.y - _sprite.size.y) * 0.5 + sin(_t * 2.0) * 3.0
 	if _glow != null:
 		_glow.modulate.a = 0.36 + 0.12 * sin(_t * 2.2)

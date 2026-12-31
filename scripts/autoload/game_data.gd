@@ -45,6 +45,10 @@ const HERO_ORDER := ["xiaohei_human", "xiaohei_cat", "wuxian", "luye"]
 
 const HEROES := {
 	"xiaohei_human": {
+		"idle_sheet": "anim/xiaohei_human_idle_anim.png", "idle_frames": 12,
+		"win_sheet": "anim/xiaohei_human_win_anim.png", "win_frames": 12,
+		"hit_sheet": "anim/xiaohei_human_hit_anim.png", "hit_frames": 6,
+		"guard_sheet": "anim/xiaohei_human_guard_anim.png", "guard_frames": 8,
 		"name": "小黑（人形态）", "short": "小黑·人", "title": "空间系猫妖灵童",
 		"element": "空间 · 灵影",
 		"skill": "空间传送 · 黑咻瞬狱",
@@ -63,6 +67,10 @@ const HEROES := {
 		"atk": 34, "hp": 5, "crit": 18, "cost": 0, "voice": "xh",
 	},
 	"xiaohei_cat": {
+		"idle_sheet": "anim/xiaohei_cat_idle_anim.png", "idle_frames": 12,
+		"win_sheet": "anim/xiaohei_cat_win_anim.png", "win_frames": 12,
+		"hit_sheet": "anim/xiaohei_cat_hit_anim.png", "hit_frames": 6,
+		"guard_sheet": "", "guard_frames": 0,
 		"name": "小黑（猫形态）", "short": "小黑·猫", "title": "灵动黑猫本体",
 		"element": "灵影 · 狂化",
 		"skill": "疾奔分身 · Z 字猛扑",
@@ -81,6 +89,10 @@ const HEROES := {
 		"atk": 36, "hp": 5, "crit": 24, "cost": 120, "voice": "xc",
 	},
 	"wuxian": {
+		"idle_sheet": "anim/wuxian_idle_anim.png", "idle_frames": 12,
+		"win_sheet": "anim/wuxian_win_anim.png", "win_frames": 12,
+		"hit_sheet": "anim/wuxian_hit_anim.png", "hit_frames": 6,
+		"guard_sheet": "", "guard_frames": 0,
 		"name": "无限", "short": "无限", "title": "御金系宗师",
 		"element": "御金 · 空间",
 		"skill": "御金化刃 · 银枪贯破",
@@ -99,6 +111,10 @@ const HEROES := {
 		"atk": 40, "hp": 5, "crit": 16, "cost": 420, "voice": "wx",
 	},
 	"luye": {
+		"idle_sheet": "anim/luye_idle_anim.png", "idle_frames": 12,
+		"win_sheet": "anim/luye_win_anim.png", "win_frames": 12,
+		"hit_sheet": "anim/luye_hit_anim.png", "hit_frames": 6,
+		"guard_sheet": "anim/luye_guard_anim.png", "guard_frames": 8,
 		"name": "鹿野", "short": "鹿野", "title": "追毫系执行者",
 		"element": "御金 · 追毫",
 		"skill": "御金追毫 · 琼圆封界",
@@ -120,16 +136,19 @@ const HEROES := {
 
 const MONSTERS := {
 	"fox": {
+		"idle_sheet": "anim/mon_fox_idle_anim.png", "idle_frames": 10,
 		"name": "迷雾九尾狐", "title": "幻率之主",
 		"desc": "栖息在翡翠云山间的狐妖，最擅长用偷换“单位 1”与折扣陷阱迷惑旅人。",
 		"asset": "mon_fox.png", "glow": Color(0.753, 0.518, 0.988),
 	},
 	"golem": {
+		"idle_sheet": "anim/mon_golem_idle_anim.png", "idle_frames": 10,
 		"name": "玄青机关兽", "title": "几何守卫",
 		"desc": "镇守金辉竹林与空间城堡的古老机关，唯有看透长宽高与规律者方能击破。",
 		"asset": "mon_golem.png", "glow": Color(0.204, 0.827, 0.600),
 	},
 	"dragon": {
+		"idle_sheet": "anim/mon_dragon_idle_anim.png", "idle_frames": 10,
 		"name": "星渊苍灵龙", "title": "天穹终极首领",
 		"desc": "盘踞于极光星渊之巅的苍龙，掌管逻辑迷宫与易错试炼塔的终极考验。",
 		"asset": "mon_dragon.png", "glow": Color(0.220, 0.741, 0.973),

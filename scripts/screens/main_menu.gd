@@ -276,7 +276,12 @@ func _refresh() -> void:
 	var hero_key := GameState.hero_key
 	var meta: Dictionary = GameData.hero(hero_key)
 	var st: Dictionary = GameState.hero_stats(hero_key)
-	_hero_sprite.set_sheet(UIKit.tex(meta["run"]), int(meta.get("run_frames", 8)), true, 10.0)
+	var sheet_name := str(meta.get("idle_sheet", ""))
+	var sheet_frames := int(meta.get("idle_frames", 1))
+	if sheet_name == "" or UIKit.tex(sheet_name) == null:
+		sheet_name = str(meta["run"])
+		sheet_frames = int(meta.get("run_frames", 8))
+	_hero_sprite.set_sheet(UIKit.tex(sheet_name), sheet_frames, true, 9.0)
 	_hero_glow.texture = UIKit.dot_tex(meta["accent"])
 	_hero_glow.modulate = Color(1, 1, 1, 0.45)
 	_hero_name.text = str(meta["name"])
@@ -305,10 +310,8 @@ func _refresh() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if _hero_sprite != null:
-		_hero_sprite.position.y = 2.0 + sin(_t * 2.0) * 6.0
-		_hero_sprite.rotation = sin(_t * 1.4) * 0.018
-		var breathe := 1.0 + 0.018 * sin(_t * 2.6)
-		_hero_sprite.scale = Vector2(breathe, breathe)
+		_hero_sprite.position.y = 2.0 + sin(_t * 2.0) * 3.0
+		_hero_sprite.rotation = sin(_t * 1.4) * 0.012
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
 	if _bg != null:

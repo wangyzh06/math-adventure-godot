@@ -226,14 +226,13 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	p.custom_minimum_size = Vector2(0, 110)
 	var row := UIKit.hbox(16)
 	p.add_child(row)
-	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 20, Color(accent.r, accent.g, accent.b, 0.5), 1, 0)
-	badge.custom_minimum_size = Vector2(72, 72)
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(badge)
-	var glyph_l := UIKit.label(glyph, 32, accent.lightened(0.2))
-	glyph_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	glyph_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(glyph_l)
+	# 按需求去掉左侧「大字图标」，只保留标题与说明
+	var accent_bar := ColorRect.new()
+	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.85)
+	accent_bar.custom_minimum_size = Vector2(5, 46)
+	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(accent_bar)
 	var text_col := UIKit.vbox(2)
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -253,14 +252,12 @@ func _mini_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	p.custom_minimum_size = Vector2(0, 90)
 	var row := UIKit.hbox(10)
 	p.add_child(row)
-	var badge := UIKit.panel(Color(accent.r, accent.g, accent.b, 0.16), 14, Color(accent.r, accent.g, accent.b, 0.4), 1, 0)
-	badge.custom_minimum_size = Vector2(44, 44)
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(badge)
-	var gl := UIKit.label(glyph, 21, accent.lightened(0.15))
-	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(gl)
+	var accent_bar := ColorRect.new()
+	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.8)
+	accent_bar.custom_minimum_size = Vector2(4, 30)
+	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(accent_bar)
 	var col := UIKit.vbox(0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER

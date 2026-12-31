@@ -61,6 +61,8 @@ var wrong_ids: Array = []
 var claimed_world_chests: Array = []
 var claimed_achievements: Array = []
 var unlocked_codex: Array = []
+## 跨关继承的奥义能量（0..1，对应战斗内 ULT_COST 的比例）
+var ult_charge := 0.0
 
 
 func _ready() -> void:
@@ -155,6 +157,7 @@ func save_game() -> void:
 		"stage_stars": stage_stars, "wrong_ids": wrong_ids,
 		"claimed_world_chests": claimed_world_chests,
 		"claimed_achievements": claimed_achievements, "unlocked_codex": unlocked_codex,
+		"ult_charge": ult_charge,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -227,6 +230,7 @@ func load_save() -> void:
 	claimed_world_chests = _str_array(d.get("claimed_world_chests", []))
 	claimed_achievements = _str_array(d.get("claimed_achievements", []))
 	unlocked_codex = _str_array(d.get("unlocked_codex", []))
+	ult_charge = clampf(float(d.get("ult_charge", 0.0)), 0.0, 1.0)
 
 
 func _str_array(v) -> Array:
@@ -273,6 +277,7 @@ func reset_save() -> void:
 	claimed_world_chests = []
 	claimed_achievements = []
 	unlocked_codex = []
+	ult_charge = 0.0
 	_init_hero_defaults()
 	ensure_daily()
 	save_game()

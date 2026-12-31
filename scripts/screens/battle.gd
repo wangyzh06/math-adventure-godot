@@ -100,6 +100,8 @@ func _ready() -> void:
 	monster_hp = monster_max_hp
 	hero_max_hp = int(hero_stats["max_hp"])
 	hero_hp = hero_max_hp
+	# 跨关继承：把上一关/上一场留下的奥义能量带进来
+	ult_gauge = clampf(GameState.ult_charge, 0.0, 1.0) * ULT_COST
 	_build()
 	AudioManager.play_bgm("battle")
 	AudioManager.play_voice(hero_meta["voice"], "select")
@@ -520,6 +522,33 @@ func _input_count() -> int:
 	return maxi(1, targets.size())
 
 
+func _input_format_tip() -> String:
+	## 按判分目标推断本题要求的作答形式，避免学生不知道「填数还是写算式」。
+	var judge: Dictionary = current_q.get("judge", {})
+	var targets: Array = judge.get("targets", [])
+	var has_ratio := false
+	var has_pct := false
+	var has_frac := false
+	for t in targets:
+		var s := str(t)
+		if s.contains(":"):
+			has_ratio = true
+		if s.contains("%"):
+			has_pct = true
+		if s.contains("/"):
+			has_frac = true
+	var n := targets.size()
+	if has_ratio:
+		return "本题要求：填写最简整数比，格式如 8:12:15" if n <= 1 else "本题要求：各空分别填最简比，如 8:12:15"
+	if has_pct:
+		return "本题要求：填写百分数，格式如 25%"
+	if has_frac:
+		return "本题要求：填写分数，格式如 3/8"
+	if n >= 2:
+		return "本题要求：%d 个小问分别填写数字结果，也可以写算式" % n
+	return "本题要求：填写数字结果（也可以直接写算式，如 40×1.25）"
+
+
 func _is_choice() -> bool:
 	return str(current_q.get("judge", {}).get("mode", "")) == "choice" and not current_q.get("opts", []).is_empty()
 
@@ -564,6 +593,12 @@ func _build_answer_area() -> void:
 			grid.add_child(b)
 			_choice_buttons.append(b)
 	else:
+		# 填空 / 多问题：明确标注本题要求的作答形式（数字 / 算式 / 比 / 百分数 / 分数）
+		var tip := _input_format_tip()
+		if tip != "":
+			var tip_l := UIKit.label(tip, 15, Color(1.0, 0.86, 0.52))
+			tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_answer_area.add_child(tip_l)
 		var in_row := UIKit.hbox(8)
 		_answer_area.add_child(in_row)
 		for i in _input_count():
@@ -767,7 +802,8 @@ func _handle_result(res: Dictionary) -> void:
 		correct_count += 1
 		var bonus_crit: bool = res.get("bonus_crit", false)
 		GameState.record_answer(true, bonus_crit, combo)
-		ult_gauge = minf(ULT_COST, ult_gauge + 16.0 + (8.0 if bonus_crit else 0.0))
+		ult_gauge = minf(ULT_COST, ult_gauge + _charge_amount(bonus_crit))
+		_store_ult()
 		_update_hud()
 		AudioManager.play_sfx("correct", 1.0 + minf(0.18, float(combo) * 0.02))
 		if bonus_crit:
@@ -1227,6 +1263,7 @@ func _on_ult_pressed() -> void:
 	busy = true
 	_ult_playing = true
 	ult_gauge = 0.0
+	_store_ult()
 	_update_hud()
 	if hero_key == "xiaohei_human" and is_instance_valid(_hero_actor):
 		_hero_actor.set_awakened(true)  # 白发觉醒彩蛋（本场战斗后续保持白发！）
@@ -1380,10 +1417,23 @@ func _confirm_exit() -> void:
 	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	leave.pressed.connect(func():
 		shell["close"].call()
+		_store_ult()
 		GameState.save_game()
 		navigate.emit("map", {"stage": stage_idx})
 	)
 	row.add_child(leave)
+
+
+func _store_ult() -> void:
+	## 把当前奥义能量折算成 0..1 存回全局，下一关继承。
+	GameState.ult_charge = clampf(ult_gauge / ULT_COST, 0.0, 1.0)
+
+
+func _charge_amount(bonus_crit: bool) -> float:
+	## 单次答对获得的奥义能量：角色等级越高越快（每级 +3.5%）。
+	var lv := float(maxi(0, int(hero_stats.get("level", 1)) - 1))
+	var mult := 1.0 + 0.035 * lv
+	return (16.0 + (8.0 if bonus_crit else 0.0)) * mult
 
 
 func handle_back() -> bool:
@@ -1400,6 +1450,11 @@ func handle_back() -> bool:
 	return true
 
 
+func on_app_pause() -> void:
+	_store_ult()
+	GameState.save_game()
+
+
 func _finish(victory: bool) -> void:
 	if finished:
 		return
@@ -1409,6 +1464,7 @@ func _finish(victory: bool) -> void:
 	if victory and ult_gauge < ULT_COST:
 		ult_gauge = maxf(ult_gauge, ULT_COST * 0.5)
 		_update_hud()
+	_store_ult()
 	var total := questions.size()
 	var stars := 0
 	if victory:

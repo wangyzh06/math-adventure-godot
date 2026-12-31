@@ -105,5 +105,23 @@ func _run() -> void:
 	_check(main.current_screen != null and main.current_screen.get_script().resource_path.ends_with("main_menu.gd"),
 		"复位后仍能正常切页")
 
+	# ---------- 7) 奥义能量跨关继承 + 等级加速 ----------
+	GameState.ult_charge = 0.5
+	main.switch_to("battle", {"stage": 0})
+	await _wait(2.8)
+	var b2 = main.current_screen
+	_check(absf(b2.ult_gauge - b2.ULT_COST * 0.5) < 0.01, "开局继承上一关奥义能量 (%.1f/%.1f)" % [b2.ult_gauge, b2.ULT_COST])
+	# 等级越高充能越多：把等级拉高后对比同一题的增量
+	var before: float = b2.ult_gauge
+	GameState.hero_levels[GameState.hero_key] = 1
+	b2.hero_stats = GameState.hero_stats(GameState.hero_key)
+	var low_gain: float = b2._charge_amount(true)
+	GameState.hero_levels[GameState.hero_key] = 21
+	b2.hero_stats = GameState.hero_stats(GameState.hero_key)
+	var high_gain: float = b2._charge_amount(true)
+	_check(high_gain > low_gain * 1.4, "等级越高充能越快 (Lv1=%.2f, Lv21=%.2f)" % [low_gain, high_gain])
+	b2._store_ult()
+	_check(GameState.ult_charge >= 0.0 and GameState.ult_charge <= 1.0, "奥义能量可存回全局 (%.2f)" % GameState.ult_charge)
+
 	print("FLOWS DONE fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)

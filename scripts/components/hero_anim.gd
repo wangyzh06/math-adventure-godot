@@ -28,6 +28,7 @@ var use_v2_rig := true  # 一键回滚开关：设 false 立即切回旧版逐�
 var skin_id := "classic" # "classic" | "dragontee"
 var awakened := false    # 白发觉醒形态彩蛋
 var _v2_rig: CharacterRigV2 = null
+var _sakuga_actor: SakugaActorV2 = null
 
 var _t := 0.0
 var _frame_t := 0.0
@@ -113,6 +114,8 @@ func setup_hero(key: String, start_state: String = "run", showcase: bool = false
 	_register_pose("happy", str(meta.get("happy", meta.get("victory", meta.get("idle", "")))), 1)
 	_register_pose("victory", str(meta.get("victory", meta.get("happy", meta.get("idle", "")))), 1)
 	if use_v2_rig and key == "xiaohei_human" and CharacterRigV2.is_available():
+		if _sakuga_actor != null:
+			_sakuga_actor.visible = false
 		if _v2_rig == null:
 			_v2_rig = CharacterRigV2.new()
 			add_child(_v2_rig)
@@ -124,10 +127,23 @@ func setup_hero(key: String, start_state: String = "run", showcase: bool = false
 		_v2_rig.flip_h = flip_h
 		_v2_rig.fallback_state = &"idle" if showcase else &"run"
 		_sync_v2_transform()
-	elif _v2_rig != null:
-		_v2_rig.visible = false
-		if _rim_mat != null:
-			material = _rim_mat
+	elif use_v2_rig and SakugaActorV2.is_available(key):
+		var prof := CharacterAnimProfile.for_hero(key)
+		if prof != null:
+			if _v2_rig != null:
+				_v2_rig.visible = false
+			if _sakuga_actor == null:
+				_sakuga_actor = SakugaActorV2.new()
+				add_child(_sakuga_actor)
+			material = null
+			_sakuga_actor.visible = true
+			_sakuga_actor.flip_h = flip_h
+			_sakuga_actor.setup(prof, start_state, showcase)
+			_sync_v2_transform()
+		else:
+			_hide_v2_actors()
+	else:
+		_hide_v2_actors()
 	play_state(start_state, true)
 
 
@@ -184,6 +200,8 @@ func play_state(new_state: String, is_loop: bool = true, fps_override: float = -
 			_squash = Vector2(1.04, 0.96)
 	if _v2_rig != null and _v2_rig.visible:
 		_v2_rig.play_state(new_state, is_loop, new_state == "run" or new_state == "dash" or new_state == "hurt" or new_state == "victory")
+	elif _sakuga_actor != null and _sakuga_actor.visible:
+		_sakuga_actor.play_state(new_state, is_loop, new_state == "run" or new_state == "dash" or new_state == "hurt" or new_state == "victory")
 	state_changed.emit(state)
 	queue_redraw()
 
@@ -192,6 +210,10 @@ func set_pose_frame(pose: String, frame_idx: int) -> void:
 	if _v2_rig != null and _v2_rig.visible:
 		state = pose
 		_v2_rig.set_pose_frame(pose, frame_idx)
+		return
+	if _sakuga_actor != null and _sakuga_actor.visible:
+		state = pose
+		_sakuga_actor.set_pose_frame(pose, frame_idx)
 		return
 	if _poses.has(pose):
 		state = pose
@@ -215,14 +237,32 @@ func set_awakened(enabled: bool) -> void:
 		_v2_rig.set_awakened(enabled)
 
 
+func _hide_v2_actors() -> void:
+	if _v2_rig != null:
+		_v2_rig.visible = false
+	if _sakuga_actor != null:
+		_sakuga_actor.visible = false
+	if _rim_mat != null:
+		material = _rim_mat
+
+
+func _has_active_v2() -> bool:
+	return (_v2_rig != null and _v2_rig.visible) or (_sakuga_actor != null and _sakuga_actor.visible)
+
+
 func _sync_v2_transform() -> void:
-	if _v2_rig == null:
-		return
 	var h := maxf(64.0, size.y)
-	var sc := (h * 0.86) / CharacterRigV2.LOGICAL_HEIGHT
-	_v2_rig.position = Vector2(size.x * 0.5, h * 0.90 + air_offset)
-	_v2_rig.scale = Vector2(sc, sc)
-	_v2_rig.flip_h = flip_h
+	if _v2_rig != null and _v2_rig.visible:
+		var sc := (h * 0.86) / CharacterRigV2.LOGICAL_HEIGHT
+		_v2_rig.position = Vector2(size.x * 0.5, h * 0.90 + air_offset)
+		_v2_rig.scale = Vector2(sc, sc)
+		_v2_rig.flip_h = flip_h
+	if _sakuga_actor != null and _sakuga_actor.visible:
+		var lh := _sakuga_actor.profile.logical_height if _sakuga_actor.profile != null else 380.0
+		var sc2 := (h * 0.86) / maxf(180.0, lh)
+		_sakuga_actor.position = Vector2(size.x * 0.5, h * 0.90 + air_offset)
+		_sakuga_actor.scale = Vector2(sc2, sc2)
+		_sakuga_actor.flip_h = flip_h
 
 
 func current_texture() -> Texture2D:
@@ -247,6 +287,9 @@ func flash_hit(color: Color = Color(1, 1, 1), dur: float = 0.16) -> void:
 	_flash_t = _flash_dur
 	if _v2_rig != null and _v2_rig.visible:
 		_v2_rig.trigger_flash(color, dur)
+		return
+	if _sakuga_actor != null and _sakuga_actor.visible:
+		_sakuga_actor.trigger_flash(color, dur)
 		return
 	if _rim_mat != null:
 		_rim_mat.set_shader_parameter("u_flash_color", color)
@@ -298,7 +341,7 @@ func play_flourish() -> void:
 
 
 func _process(delta: float) -> void:
-	if _v2_rig != null and _v2_rig.visible:
+	if _has_active_v2():
 		_sync_v2_transform()
 		return
 	if HitstopController.is_frozen():
@@ -359,7 +402,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _v2_rig != null and _v2_rig.visible:
+	if _has_active_v2():
 		return
 	if sheet == null or size.x < 4.0 or size.y < 4.0:
 		return

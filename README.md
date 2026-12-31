@@ -63,6 +63,30 @@
 
 > 说明：本次仅补齐了 v2 代码依赖的辅助接口（`UIKit.add_material/key_sb/pulse_button/_bind_center_pivot`、`AudioManager.play_sfx` 的 `volume_db` 参数）与 `BattleFX` 的 14 个演出方法（冲击、斩击、爪痕、囚笼、传送门、法阵、准星、银丝、碎片、速度线、冲击框、飞行物、尘土、切入横幅），并按你的编排保留首领待机动画。
 
+### V4 全角色动画改造包（增量覆盖）
+
+已合入 `数学思维探险营_电影2全角色动画改造完整包_V4.zip`：
+
+- **新增脚本**：`scripts/anim_v2/` 下 5 个类 —— `HitstopController`、`AssetPool`、`CharacterAnimProfile`、`CharacterRigV2`、`SakugaActorV2`（逐帧"作画"演员，四角色均有 keyframes/vfx）。
+- **覆盖脚本**：`scripts/components/hero_anim.gd`（新增 SakugaActorV2 通路与 v2 优先级判定）。
+- **保留脚本**：`scripts/screens/battle.gd` **未覆盖** —— 当前版本已包含 V4 要求的全部三处改动（`HitstopController.trigger(0.065, 1.0)`、`HitstopController.trigger(0.048, 0.85)`、`_hero_actor.set_awakened(true)`），另含本地首领待机动画，属超集。
+- **新增资源**：`assets/characters_v2/`（小黑·人 rig_side/rig_front/skins、四角色 keyframes/vfx、`_refs` 设计参考图）。
+- **新增文档**：`docs/` 8 篇（含 `android_import_and_vram_guide.md`）。
+
+导出配置对应调整：
+
+| 字段 | 值 | 原因 |
+|---|---|---|
+| `include_filter` | `*.json` | 确保 `rig_side/rig_meta.json` 打进 APK，否则 v2 骨骼静默回退旧版 |
+| `exclude_filter` | `scripts/tests/*,assets/characters_v2/_refs/*,docs/*` | 测试脚本、设计参考图、文档不进安装包 |
+
+纹理导入：
+
+- `assets/characters_v2/**` 全部 **Lossless + Mipmaps Off**（87 个 `.import` 实测），保证赛璐珞黑线锐利无黑边；
+- `assets/images/*.jpg`（背景 9 张）改为 **VRAM Compressed (ETC2/ASTC)**，APK 体积下降约 3 MB。
+
+打包校验（脚本逐条核对 `.import` → `.ctex` 是否存在）：82 张角色 PNG 全部命中，`rig_meta.json` 6469 字节且含 `parts`/`front_parts` 两段。
+
 ### 手机适配
 - **刘海屏安全区**：`DisplayServer.get_display_safe_area()` 换算成逻辑像素后作用到每个界面，避免内容被挖孔/圆角裁掉（桌面端不生效）。
 - **切后台暂停**：手机端失焦自动暂停场景树（嘿咻战记 14 秒倒计时不会在后台偷偷跑完），并立即落盘存档。

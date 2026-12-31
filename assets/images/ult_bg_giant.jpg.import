@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b5gss0e37vvxg"
-path="res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.ctex"
+path.s3tc="res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.s3tc.ctex"
+path.etc2="res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/images/ult_bg_giant.jpg"
-dest_files=["res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.ctex"]
+dest_files=["res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.s3tc.ctex", "res://.godot/imported/ult_bg_giant.jpg-35036784bb68efe1256aead3a6f079fc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

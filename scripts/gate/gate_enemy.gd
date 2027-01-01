@@ -73,78 +73,78 @@ func setup(kind: String, pos: Vector2, span: float = 160.0, ground_y: float = 54
 
 	match kind:
 		"spirit_blob":
-			max_hp = 38
-			speed = 115.0
+			max_hp = 26
+			speed = 105.0
 			radius = 30.0
 			display_h = 74.0
-			_attack_cd = 1.8
-			_windup_total = 0.32
+			_attack_cd = 2.40
+			_windup_total = 0.45
 		"flame_imp":
-			max_hp = 48
-			speed = 96.0
+			max_hp = 32
+			speed = 90.0
 			radius = 32.0
 			display_h = 88.0
-			_attack_cd = 1.9
-			_windup_total = 0.36
+			_attack_cd = 2.55
+			_windup_total = 0.48
 		"frost_wisp":
-			max_hp = 44
-			speed = 88.0
+			max_hp = 30
+			speed = 84.0
 			radius = 32.0
 			display_h = 84.0
 			is_flying = true
-			_attack_cd = 2.0
-			_windup_total = 0.38
+			_attack_cd = 2.70
+			_windup_total = 0.50
 		"vine_stalker":
-			max_hp = 56
-			speed = 78.0
+			max_hp = 36
+			speed = 74.0
 			radius = 36.0
 			display_h = 92.0
-			_attack_cd = 1.85
-			_windup_total = 0.34
+			_attack_cd = 2.45
+			_windup_total = 0.46
 		"thunder_puppet":
-			max_hp = 62
-			speed = 70.0
+			max_hp = 42
+			speed = 68.0
 			radius = 34.0
 			display_h = 98.0
-			_attack_cd = 2.2
-			_windup_total = 0.40
+			_attack_cd = 2.85
+			_windup_total = 0.52
 		"armored_drone":
-			max_hp = 68
-			speed = 92.0
+			max_hp = 46
+			speed = 86.0
 			radius = 38.0
 			display_h = 104.0
 			is_flying = false
 			has_shield = true
-			shield_hp = 46
-			_attack_cd = 2.1
-			_windup_total = 0.42
+			shield_hp = 30
+			_attack_cd = 2.80
+			_windup_total = 0.55
 		_:
-			max_hp = 38
-			speed = 95.0
+			max_hp = 26
+			speed = 90.0
 			radius = 30.0
 			display_h = 74.0
-			_windup_total = 0.34
+			_windup_total = 0.46
 
-	var hp_mult: float = 1.0 + float(loop_num - 1) * 0.34
+	var hp_mult: float = 1.0 + float(loop_num - 1) * 0.22
 	if is_captain:
-		hp_mult *= 1.32
+		hp_mult *= 1.26
 		display_h *= 1.14
 	if is_mini:
 		hp_mult *= 0.45
 		radius *= 0.72
 		display_h *= 0.72
-	max_hp = maxi(18, int(round(float(max_hp) * hp_mult)))
+	max_hp = maxi(14, int(round(float(max_hp) * hp_mult)))
 	hp = max_hp
 
 	if affixes.has("swift"):
-		speed *= 1.48
-		_attack_cd *= 0.72
-		_windup_total = maxf(0.28, _windup_total * 0.85)
+		speed *= 1.32
+		_attack_cd *= 0.80
+		_windup_total = maxf(0.40, _windup_total * 0.90)
 	if affixes.has("shielded"):
 		has_shield = true
-		shield_hp = maxi(shield_hp, int(round(float(max_hp) * 0.55)))
+		shield_hp = maxi(shield_hp, int(round(float(max_hp) * 0.48)))
 	if loop_num >= 3:
-		_windup_total = maxf(0.28, _windup_total * 0.90)
+		_windup_total = maxf(0.38, _windup_total * 0.92)
 
 
 func is_dead() -> bool:
@@ -293,14 +293,15 @@ func tick(delta: float, player_pos: Vector2, player_hurt_rect: Rect2) -> void:
 	_attack_cd -= delta * spd_mult
 	if _attack_cd <= 0.0 and dist_to_player < 470.0:
 		_windup_t = _windup_total
-		_attack_cd = 2.3 if not affixes.has("swift") else 1.65
+		_attack_cd = 2.95 if not affixes.has("swift") else 2.15
 
-	# 接触判定（灵反窗口内可弹反）
+	# 接触判定（灵反窗口内可弹反；伤害 10-12，小分裂体 8）
 	var hr: Rect2 = get_hit_rect()
 	if _spark_ring_t > 0.0:
-		hr = hr.grow(38.0)
+		hr = hr.grow(34.0)
 	if hr.intersects(player_hurt_rect):
-		melee_hit_player.emit(1, global_position.x)
+		var cdmg: int = 8 if is_mini else (12 if (is_captain or _spark_ring_t > 0.0) else 10)
+		melee_hit_player.emit(cdmg, global_position.x)
 	queue_redraw()
 
 
@@ -311,40 +312,40 @@ func _fire_skill(player_pos: Vector2) -> void:
 	if affixes.has("barrage"):
 		for i in 3:
 			var ang: float = (float(i) - 1.0) * 0.24
-			var v: Vector2 = dir.rotated(ang) * 320.0
+			var v: Vector2 = dir.rotated(ang) * 240.0
 			projectile_spawned.emit({
-				"pos": origin, "vel": v, "dmg": 1, "kind": "barrage_orb",
-				"color": GateArt.ROSE, "life": 1.8, "radius": 11.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": v, "dmg": 10, "kind": "barrage_orb",
+				"color": GateArt.ROSE, "life": 2.3, "radius": 11.0, "pierce": false, "from_player": false,
 			})
 		return
 	match enemy_kind:
 		"spirit_blob":
-			_knock_vel.x = float(facing) * 380.0
+			_knock_vel.x = float(facing) * 320.0
 		"flame_imp":
 			projectile_spawned.emit({
-				"pos": origin, "vel": Vector2(float(facing) * 340.0, 0.0), "dmg": 1,
-				"kind": "flame_shot", "color": GateArt.FIRE_ORANGE, "life": 1.5, "radius": 12.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": Vector2(float(facing) * 255.0, 0.0), "dmg": 10,
+				"kind": "flame_shot", "color": GateArt.FIRE_ORANGE, "life": 2.0, "radius": 12.0, "pierce": false, "from_player": false,
 			})
 		"frost_wisp":
 			projectile_spawned.emit({
-				"pos": origin, "vel": dir * 300.0, "dmg": 1,
-				"kind": "ice_shard", "color": GateArt.ICE_BLUE, "life": 1.8, "radius": 11.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": dir * 225.0, "dmg": 10,
+				"kind": "ice_shard", "color": GateArt.ICE_BLUE, "life": 2.3, "radius": 11.0, "pierce": false, "from_player": false,
 			})
 		"vine_stalker":
 			projectile_spawned.emit({
-				"pos": origin, "vel": Vector2(float(facing) * 410.0, 0.0), "dmg": 1,
-				"kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 0.65, "radius": 13.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": Vector2(float(facing) * 305.0, 0.0), "dmg": 10,
+				"kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 0.9, "radius": 13.0, "pierce": false, "from_player": false,
 			})
 		"thunder_puppet":
 			_spark_ring_t = 0.72
 			projectile_spawned.emit({
-				"pos": origin, "vel": Vector2(float(facing) * 280.0, 0.0), "dmg": 1,
-				"kind": "spark_ball", "color": GateArt.SPARK_YELLOW, "life": 1.9, "radius": 12.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": Vector2(float(facing) * 210.0, 0.0), "dmg": 10,
+				"kind": "spark_ball", "color": GateArt.SPARK_YELLOW, "life": 2.4, "radius": 12.0, "pierce": false, "from_player": false,
 			})
 		"armored_drone":
 			projectile_spawned.emit({
-				"pos": origin, "vel": dir * 360.0, "dmg": 1,
-				"kind": "drone_bolt", "color": GateArt.ROSE, "life": 1.8, "radius": 10.0, "pierce": false, "from_player": false,
+				"pos": origin, "vel": dir * 270.0, "dmg": 10,
+				"kind": "drone_bolt", "color": GateArt.ROSE, "life": 2.3, "radius": 10.0, "pierce": false, "from_player": false,
 			})
 
 

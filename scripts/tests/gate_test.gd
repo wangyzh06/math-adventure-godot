@@ -23,7 +23,7 @@ func _check(cond: bool, label: String) -> void:
 
 
 func _ready() -> void:
-	print("=== Gate of Beings (Muramasa Edition) Test ===")
+	print("=== Gate of Beings (Luo Xiaohei Edition) Test ===")
 	_test_ticket_and_coin_cap()
 	_test_boons_system()
 	_test_checkpoint_persistence()
@@ -92,12 +92,12 @@ func _test_combat_and_looping() -> void:
 	if packed == null:
 		return
 
-	# 三角色属性差异
+	# 三角色大血量差异（小黑 120 / 无限 150 / 鹿野 110）
 	var g_wx: GateOfBeings = packed.instantiate() as GateOfBeings
 	g_wx.args = {"hero": "wuxian", "stage": 1}
 	add_child(g_wx)
 	await get_tree().physics_frame
-	_check(g_wx._player.max_hp == 6, "wuxian max_hp == 6")
+	_check(g_wx._player.max_hp == 150 and g_wx._player.hp == 150, "wuxian max_hp == 150")
 	g_wx.queue_free()
 	await get_tree().process_frame
 
@@ -105,41 +105,78 @@ func _test_combat_and_looping() -> void:
 	g_ly.args = {"hero": "luye", "stage": 1}
 	add_child(g_ly)
 	await get_tree().physics_frame
-	_check(g_ly._player.air_dashes_left == 2, "luye has 2 air dashes")
+	_check(g_ly._player.max_hp == 110 and g_ly._player.air_dashes_left == 2, "luye max_hp == 110 and 2 air dashes")
 	g_ly.queue_free()
 	await get_tree().process_frame
 
-	# 第 1 境战斗测试
+	# 第 1 境战斗与手感测试
 	var gate: GateOfBeings = packed.instantiate() as GateOfBeings
 	gate.args = {"hero": "xiaohei_human", "stage": 1}
 	add_child(gate)
 	for _i in 4:
 		await get_tree().physics_frame
 	var p: GatePlayer = gate._player
+	_check(p.max_hp == 120 and is_equal_approx(GatePlayer.INVULN_TIME, 1.50), "xiaohei max_hp == 120 and invuln == 1.5s")
+	_check(is_equal_approx(GatePlayer.PARRY_WINDOW, 0.26), "parry window widened to 0.26s")
+	_check(p.get_hurt_rect().size.x <= 36.5 and p.get_hurt_rect().size.y <= 59.5, "player hurtbox shrunk ~18% for fairness")
 	p.set_boons({"wide_edge": 2, "thunder_parry": 1, "sword_chase": 1})
 
-	# 4 段连斩 + 瞬步取消后摇
+	# 4 段连斩 + 瞬步/跳跃自由取消后摇（通过 0.15s 输入缓冲）
 	var steps: Array[int] = []
 	for _i in 4:
 		p._attack_cd = 0.0
 		p.trigger_slash()
+		p._execute_slash()
 		steps.append(p.combo_step)
 	_check(steps == [1, 2, 3, 4], "ground 4-hit combo advances 1->2->3->4")
+	HitstopController.clear()
 	p.trigger_dash()
-	_check(p.is_dashing and p.is_parry_active(), "dash cancels slash and opens parry window")
+	await get_tree().physics_frame
+	_check(p.is_dashing and p.is_parry_active(), "dash cancels slash and opens 0.26s parry window")
 
-	# 空中滞空微调（最多 3 次）
+	# 可变跳高 + 五段动画状态与缩放
 	HitstopController.clear()
 	p._dash_t = 0.0
 	p.is_dashing = false
 	p._parry_t = 0.0
+	p._knock_t = 0.0
+	p.global_position = Vector2(180.0, 540.0)
+	p.velocity = Vector2.ZERO
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	p.trigger_jump()
+	await get_tree().physics_frame
+	var vy_rise: float = p.velocity.y
+	if vy_rise >= -400.0:
+		print("[DBG] takeoff fail: pos=", p.global_position, " floor=", p.is_on_floor(), " coyote=", p._coyote_t, " jbuf=", p._jump_buf_t, " dash=", p.is_dashing, " hs=", HitstopController.is_frozen(), " vy=", p.velocity.y, " state=", p._visual.get_air_visual_state())
+	_check(vy_rise < -400.0 and p._visual.get_air_visual_state() == "takeoff", "jump takeoff triggers stretch (state=%s vy=%.1f)" % [p._visual.get_air_visual_state(), vy_rise])
+	p.trigger_jump_release()
+	_check(p.velocity.y > vy_rise * 0.65, "variable jump release cuts upward velocity (before=%.1f after=%.1f)" % [vy_rise, p.velocity.y])
+
+	# 二段跳清除下坠惯性 + 踏云气环与空翻状态（已脱离土狼时间窗口）
+	p.global_position = Vector2(180.0, 260.0)
+	p.velocity = Vector2(0.0, 280.0)
+	await get_tree().physics_frame
+	p._coyote_t = 0.0
+	p.air_jumps_left = 1
+	p.trigger_jump()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(p.velocity.y < -450.0 and p._visual.get_air_visual_state() == "double", "double jump clears fall vel and enters flip state (vy=%.1f state=%s)" % [p.velocity.y, p._visual.get_air_visual_state()])
+	_check(p._visual._cloud_rings.size() >= 1 and p._visual._afterimages.size() >= 3, "double jump spawns cloud ring and 3 afterimages")
+
+	# 空中滞空微调（最多 3 次）
 	p.global_position = Vector2(180.0, 260.0)
 	p.velocity = Vector2(0.0, 220.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var hangs0: int = p.air_hangs_left
 	p.on_air_slash_hit()
-	_check(p.velocity.y <= -110.0 and p.air_hangs_left == hangs0 - 1, "air slash hit gives upward hang boost (floor=%s vy=%.1f hangs=%d->%d)" % [p.is_on_floor(), p.velocity.y, hangs0, p.air_hangs_left])
+	_check(p.velocity.y <= -110.0 and p.air_hangs_left == hangs0 - 1, "air slash hit gives upward hang boost")
+
+	# 落地压扁缓冲
+	p._visual.trigger_landing(620.0)
+	_check(p._visual._scale_fx.x > 1.20 and p._visual._scale_fx.y < 0.80, "heavy landing triggers squash scale")
 
 	# 灵纹赐福三选一弹窗无报错弹出
 	gate.open_boon_modal()
@@ -153,15 +190,25 @@ func _test_combat_and_looping() -> void:
 	gate.paused_by_ui = false
 	await get_tree().process_frame
 
-	# 见切弹反飞弹：2.2x 反射 + 回 30 灵力 + 重置瞬步冷却
+	# 受击白条延迟 0.35s 缓冲 + 尖刺 8 伤害轻弹
+	p._invuln_t = 0.0
+	p._parry_t = 0.0
+	p.hp = 100
+	gate._on_player_hp_changed(100, 120)
+	var took_spike: bool = p.bounce_from_hazard(8, p.global_position.x)
+	_check(took_spike and p.hp == 92 and p.velocity.y < -250.0, "hazard spike deals 8 dmg and pops hero upward")
+	_check(gate._hp_trail_val >= 99.9 and gate._hp_trail_delay > 0.25, "HP white buffer holds previous value for 0.35s delay")
+
+	# 灵反弹反飞弹：2.2x 反射 + 回 35 灵力 + 回 10 HP + 重置瞬步冷却
+	p.hp = 80
 	p.spirit = 0.0
 	p._dash_cd_t = 0.35
-	p._parry_t = 0.18
+	p._parry_t = 0.26
 	gate._projectiles.clear()
 	gate._projectiles.append({
 		"pos": p.global_position + Vector2(0.0, -36.0),
-		"vel": Vector2(-300.0, 0.0),
-		"dmg": 1,
+		"vel": Vector2(-240.0, 0.0),
+		"dmg": 10,
 		"kind": "test_orb",
 		"color": GateArt.ROSE,
 		"life": 1.5,
@@ -173,18 +220,25 @@ func _test_combat_and_looping() -> void:
 	HitstopController.clear()
 	_check(gate._projectiles.size() == 1 and bool(gate._projectiles[0]["from_player"]), "deflect reflects enemy projectile")
 	_check((gate._projectiles[0]["vel"] as Vector2).x > 0.0, "reflected projectile reverses direction")
-	_check(p.spirit >= 30.0 and is_zero_approx(p._dash_cd_t), "deflect restores 30 spirit and resets dash cooldown")
+	_check(p.spirit >= 35.0 and p.hp == 90 and is_zero_approx(p._dash_cd_t), "deflect restores 35 spirit, +10 HP, and resets dash cooldown")
+
+	# 回血灵珠吸附拾取（+15 HP）
+	p.hp = 70
+	gate._heal_orbs.clear()
+	gate._spawn_heal_orb(p.global_position + Vector2(0.0, -34.0), 15, false)
+	gate._update_heal_orbs(0.016, p.get_hurt_rect())
+	_check(p.hp == 85, "heal orb restores +15 HP on pickup")
 
 	# 专属秘技（35 灵力）
 	p.spirit = 50.0
 	p._knock_t = 0.0
 	_check(p.trigger_art() and is_equal_approx(p.spirit, 15.0), "spirit art consumes 35 spirit")
 
-	# 满灵力断空居合清弹幕
+	# 满灵力灵域终结清弹幕
 	gate._projectiles.append({
 		"pos": Vector2(400.0, 400.0),
-		"vel": Vector2(-200.0, 0.0),
-		"dmg": 1,
+		"vel": Vector2(-180.0, 0.0),
+		"dmg": 10,
 		"kind": "enemy_orb",
 		"color": GateArt.ROSE,
 		"life": 2.0,
@@ -193,16 +247,23 @@ func _test_combat_and_looping() -> void:
 		"from_player": false,
 	})
 	p.spirit = 100.0
-	_check(p.trigger_art() and is_zero_approx(p.spirit), "full spirit triggers Iai and consumes 100 spirit")
+	_check(p.trigger_art() and is_zero_approx(p.spirit), "full spirit triggers finisher and consumes 100 spirit")
 	var enemy_proj_left: int = 0
 	for pr_v in gate._projectiles:
 		if not bool((pr_v as Dictionary).get("from_player", false)):
 			enemy_proj_left += 1
-	_check(enemy_proj_left == 0, "Iai clears all enemy projectiles")
+	_check(enemy_proj_left == 0, "finisher clears all enemy projectiles")
 
-	# 无限循环动态难度验证：stage 1 -> 4 -> 7
+	# 过境回复 35% 最大生命 + 下调后小怪血量与预警时长
+	p.hp = 40
+	p.on_stage_clear_heal()
+	_check(p.hp == 82, "stage clear heals 35% max HP (40 -> 82)")
 	var s1_en_cnt: int = gate._enemies.size()
 	var s1_hp: int = gate._enemies[0].max_hp if s1_en_cnt > 0 else 0
+	_check(s1_hp > 0 and s1_hp <= 46, "stage 1 normal enemy HP lowered (<= 46, got %d)" % s1_hp)
+	_check(gate._enemies[0]._windup_total >= 0.45, "enemy telegraph windup >= 0.45s (got %.2f)" % gate._enemies[0]._windup_total)
+
+	# 无限循环动态难度验证：stage 1 -> 4 -> 7
 	gate._load_stage(4, false)
 	await get_tree().physics_frame
 	_check(gate.loop_num == 2 and gate.biome_idx == 0, "stage 4 maps to loop 2 biome 0")

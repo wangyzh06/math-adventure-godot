@@ -22,6 +22,19 @@ var _t: float = 0.0
 var _current_state: String = "idle"
 var _accent: Color = GateArt.CYAN
 var _accent2: Color = GateArt.GOLD
+# 五段式跳跃与奔跑弹性视觉状态
+var _tilt_rad: float = 0.0
+var _target_tilt_rad: float = 0.0
+var _bob_y: float = 0.0
+var _takeoff_t: float = 0.0
+var _double_jump_t: float = 0.0
+var _double_jump_dir: float = 1.0
+var _land_t: float = 0.0
+var _land_heavy: bool = false
+var _cloud_rings: Array[Dictionary] = []
+var _wind_streaks: Array[Dictionary] = []
+var _wind_cd: float = 0.0
+var _air_state: String = "ground"  # ground / takeoff / rise / apex / double / fall / land
 
 
 func setup(key: String) -> void:
@@ -52,6 +65,15 @@ func setup(key: String) -> void:
 		_fallback_mode = not _hero_anim._has_active_v2() and _hero_anim.current_texture() == null
 	_current_state = "idle"
 	_afterimages.clear()
+	_cloud_rings.clear()
+	_wind_streaks.clear()
+	_tilt_rad = 0.0
+	_target_tilt_rad = 0.0
+	_bob_y = 0.0
+	_takeoff_t = 0.0
+	_double_jump_t = 0.0
+	_land_t = 0.0
+	_air_state = "ground"
 
 
 func play_action(state_name: String, is_loop: bool = true, force: bool = false) -> void:
@@ -75,6 +97,49 @@ func set_flags(crouching: bool, dashing: bool, parry_window: bool, sword_aura: b
 		_sword_aura_t = maxf(_sword_aura_t, 0.08)
 
 
+func trigger_takeoff() -> void:
+	_takeoff_t = 0.14
+	_double_jump_t = 0.0
+	_land_t = 0.0
+	_air_state = "takeoff"
+	_scale_fx = Vector2(0.82, 1.22)
+	_target_scale_fx = Vector2(0.92, 1.10)
+
+
+func trigger_double_jump() -> void:
+	_double_jump_t = 0.24
+	_double_jump_dir = float(_facing)
+	_takeoff_t = 0.0
+	_air_state = "double"
+	_scale_fx = Vector2(0.86, 1.18)
+	_cloud_rings.append({"pos": Vector2(0.0, -6.0), "t": 0.0, "dur": 0.30, "r": 54.0})
+	# 3 道迅速淡出的踏云残影
+	for i in 3:
+		_afterimages.append({
+			"offset": Vector2(-float(_facing) * float(i) * 14.0, float(i + 1) * 18.0),
+			"facing": _facing,
+			"t": float(i) * 0.03,
+			"dur": 0.24,
+			"col": GateArt.CYAN,
+		})
+
+
+func trigger_landing(impact_vy: float) -> void:
+	_land_heavy = impact_vy >= 540.0
+	_land_t = 0.18 if _land_heavy else 0.12
+	_takeoff_t = 0.0
+	_double_jump_t = 0.0
+	_air_state = "land"
+	if _land_heavy:
+		_scale_fx = Vector2(1.26, 0.74)
+	else:
+		_scale_fx = Vector2(1.12, 0.88)
+
+
+func get_air_visual_state() -> String:
+	return _air_state
+
+
 func trigger_parry_flash() -> void:
 	_parry_glow_t = 0.32
 	trigger_flash(GateArt.GOLD, 0.16)
@@ -92,33 +157,128 @@ func trigger_flash(color: Color = Color.WHITE, dur: float = 0.16) -> void:
 		_hero_anim.flash_hit(color, dur)
 
 
-func tick(delta: float, invuln_blink: bool) -> void:
+func tick(delta: float, invuln_blink: bool, vel: Vector2 = Vector2.ZERO, on_floor: bool = true) -> void:
 	_t += delta
 	_flash_t = maxf(0.0, _flash_t - delta)
 	_parry_glow_t = maxf(0.0, _parry_glow_t - delta)
 	_sword_aura_t = maxf(0.0, _sword_aura_t - delta)
 	_afterimage_cd = maxf(0.0, _afterimage_cd - delta)
+	_takeoff_t = maxf(0.0, _takeoff_t - delta)
+	_double_jump_t = maxf(0.0, _double_jump_t - delta)
+	_land_t = maxf(0.0, _land_t - delta)
+	_wind_cd = maxf(0.0, _wind_cd - delta)
+
+	# 瞬步青色残影
 	if _dashing and _afterimage_cd <= 0.0:
 		_afterimage_cd = 0.032
-		_afterimages.append({"offset": Vector2.ZERO, "facing": _facing, "t": 0.0, "dur": 0.22})
+		_afterimages.append({"offset": Vector2.ZERO, "facing": _facing, "t": 0.0, "dur": 0.22, "col": GateArt.CYAN})
 	for i in range(_afterimages.size() - 1, -1, -1):
 		var ai: Dictionary = _afterimages[i] as Dictionary
 		var nt: float = float(ai["t"]) + delta
 		var off: Vector2 = ai["offset"] as Vector2
-		off.x -= float(ai["facing"]) * 240.0 * delta
+		off.x -= float(ai["facing"]) * (180.0 if _dashing else 60.0) * delta
 		ai["t"] = nt
 		ai["offset"] = off
 		if nt >= float(ai["dur"]):
 			_afterimages.remove_at(i)
+
+	# 踏云气环更新
+	for i in range(_cloud_rings.size() - 1, -1, -1):
+		var cr: Dictionary = _cloud_rings[i] as Dictionary
+		var nt: float = float(cr["t"]) + delta
+		cr["t"] = nt
+		if nt >= float(cr["dur"]):
+			_cloud_rings.remove_at(i)
+
+	# 下落风丝更新
+	if not on_floor and vel.y > 220.0 and _wind_cd <= 0.0:
+		_wind_cd = 0.055
+		_wind_streaks.append({
+			"pos": Vector2(randf_range(-28.0, 28.0), randf_range(-78.0, -24.0)),
+			"len": randf_range(18.0, 30.0),
+			"t": 0.0,
+			"dur": 0.22,
+		})
+	for i in range(_wind_streaks.size() - 1, -1, -1):
+		var ws: Dictionary = _wind_streaks[i] as Dictionary
+		var nt: float = float(ws["t"]) + delta
+		var wp: Vector2 = ws["pos"] as Vector2
+		wp.y -= 180.0 * delta
+		ws["t"] = nt
+		ws["pos"] = wp
+		if nt >= float(ws["dur"]):
+			_wind_streaks.remove_at(i)
+
+	# 五段式姿态目标缩放、倾角与起伏
+	var spd_ratio: float = clampf(vel.x / 365.0, -1.0, 1.0)
+	var flip_tilt: float = 0.0
 	if _dashing:
+		_air_state = "dash"
 		_target_scale_fx = Vector2(1.26, 0.80)
+		_target_tilt_rad = float(_facing) * deg_to_rad(10.0)
+		_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 18.0))
 	elif _crouching:
+		_air_state = "crouch"
 		_target_scale_fx = Vector2(1.16, 0.72)
+		_target_tilt_rad = 0.0
+		_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 18.0))
+	elif not on_floor:
+		if _double_jump_t > 0.0:
+			_air_state = "double"
+			var p: float = 1.0 - _double_jump_t / 0.24
+			flip_tilt = _double_jump_dir * p * TAU
+			_target_scale_fx = Vector2(0.88, 1.14).lerp(Vector2.ONE, p)
+			_target_tilt_rad = 0.0
+		elif _takeoff_t > 0.0:
+			_air_state = "takeoff"
+			_target_scale_fx = Vector2(0.88, 1.16)
+			_target_tilt_rad = spd_ratio * deg_to_rad(9.0)
+		elif absf(vel.y) < 95.0:
+			_air_state = "apex"
+			_target_scale_fx = Vector2(1.04, 0.96)
+			_target_tilt_rad = lerpf(_target_tilt_rad, 0.0, minf(1.0, delta * 14.0))
+		elif vel.y < 0.0:
+			_air_state = "rise"
+			var up_f: float = clampf(-vel.y / 620.0, 0.0, 1.0)
+			_target_scale_fx = Vector2(1.0 - up_f * 0.08, 1.0 + up_f * 0.10)
+			_target_tilt_rad = spd_ratio * deg_to_rad(9.0)
+		else:
+			_air_state = "fall"
+			var dn_f: float = clampf(vel.y / 720.0, 0.0, 1.0)
+			_target_scale_fx = Vector2(1.0 - dn_f * 0.09, 1.0 + dn_f * 0.12)
+			_target_tilt_rad = spd_ratio * deg_to_rad(6.0)
+		_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 14.0))
 	else:
-		_target_scale_fx = Vector2.ONE
-	_scale_fx = _scale_fx.lerp(_target_scale_fx, minf(1.0, delta * 16.0))
+		if _land_t > 0.0:
+			_air_state = "land"
+			_target_scale_fx = Vector2.ONE
+			_target_tilt_rad = 0.0
+			_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 20.0))
+		elif absf(vel.x) > 36.0:
+			_air_state = "ground"
+			_target_scale_fx = Vector2(1.0 + sin(_t * 14.0) * 0.03, 1.0 - sin(_t * 14.0) * 0.035)
+			_target_tilt_rad = spd_ratio * deg_to_rad(4.8)
+			_bob_y = absf(sin(_t * 14.0)) * -4.2
+		else:
+			_air_state = "ground"
+			_target_scale_fx = Vector2(1.0, 1.0 + sin(_t * 3.2) * 0.018)
+			_target_tilt_rad = 0.0
+			_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 12.0))
+
+	var lerp_rate: float = 18.0 if _takeoff_t > 0.0 or _land_t > 0.0 else 13.0
+	_scale_fx = _scale_fx.lerp(_target_scale_fx, minf(1.0, delta * lerp_rate))
+	_tilt_rad = lerpf(_tilt_rad, _target_tilt_rad, minf(1.0, delta * 14.0))
 	if _pivot != null:
 		_pivot.scale = Vector2(float(_facing) * _scale_fx.x, _scale_fx.y)
+		if _double_jump_t > 0.0:
+			# 围绕身体中心完成利落轻功空翻脉冲
+			var pivot_h: float = 42.0
+			var rot_v: float = flip_tilt
+			_pivot.position = Vector2(-sin(rot_v) * pivot_h, -pivot_h + cos(rot_v) * pivot_h)
+			_pivot.rotation = rot_v
+		else:
+			_pivot.position = Vector2(0.0, _bob_y)
+			_pivot.rotation = _tilt_rad
 		if invuln_blink and not _dashing:
 			_pivot.modulate.a = 0.45 if (int(_t * 18.0) % 2 == 0) else 0.95
 		else:
@@ -127,15 +287,35 @@ func tick(delta: float, invuln_blink: bool) -> void:
 
 
 func _draw() -> void:
-	# 脚底柔影
-	GateArt.draw_ink_blob(self, Vector2(0.0, 2.0), 28.0, 7.0, Color(0.0, 0.0, 0.0, 0.36), Color(0.0, 0.0, 0.0, 0.0))
-	# 水墨青色瞬步残影
+	# 脚底柔影（严格贴合地面，起跳微缩小）
+	var sh_scale: float = 0.88 if _air_state == "land" else 1.0
+	if _air_state != "ground" and _air_state != "land" and _air_state != "crouch":
+		sh_scale = 0.72
+	GateArt.draw_ink_blob(self, Vector2(0.0, 2.0), 28.0 * sh_scale, 7.0 * sh_scale, Color(0.0, 0.0, 0.0, 0.36 * sh_scale), Color(0.0, 0.0, 0.0, 0.0))
+	# 踏云气环（二段跳）
+	for cr_v in _cloud_rings:
+		var cr: Dictionary = cr_v as Dictionary
+		var ratio: float = clampf(float(cr["t"]) / maxf(0.01, float(cr["dur"])), 0.0, 1.0)
+		var rx: float = float(cr["r"]) * (0.35 + 0.85 * ratio)
+		var ry: float = rx * 0.28
+		var a: float = (1.0 - ratio) * 0.92
+		GateArt.draw_ink_blob(self, cr["pos"] as Vector2, rx, ry, Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, a * 0.20), Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, a))
+		GateArt.draw_ink_blob(self, cr["pos"] as Vector2, rx * 0.72, ry * 0.72, Color(0, 0, 0, 0), Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, a * 0.78))
+	# 瞬步 & 二段跳青色残影
 	for ai_v in _afterimages:
 		var ai: Dictionary = ai_v as Dictionary
 		var ratio: float = clampf(float(ai["t"]) / maxf(0.01, float(ai["dur"])), 0.0, 1.0)
 		var off: Vector2 = ai["offset"] as Vector2
-		var col: Color = Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, (1.0 - ratio) * 0.46)
+		var base_c: Color = ai.get("col", GateArt.CYAN) as Color
+		var col: Color = Color(base_c.r, base_c.g, base_c.b, (1.0 - ratio) * 0.46)
 		GateArt.draw_ink_blob(self, off + Vector2(0.0, -38.0), 22.0, 36.0, col, Color(col.r, col.g, col.b, col.a * 1.4))
+	# 下落风丝
+	for ws_v in _wind_streaks:
+		var ws: Dictionary = ws_v as Dictionary
+		var ratio: float = clampf(float(ws["t"]) / maxf(0.01, float(ws["dur"])), 0.0, 1.0)
+		var wp: Vector2 = ws["pos"] as Vector2
+		var wl: float = float(ws["len"])
+		draw_line(wp, wp + Vector2(0.0, -wl), Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, (1.0 - ratio) * 0.48), 1.6, true)
 	# 若缺少贴图（纯程序化兜底）绘制角色剪影
 	if _fallback_mode:
 		var body_col: Color = _accent
@@ -159,3 +339,4 @@ func _draw() -> void:
 	# 受击/灵反轻闪遮罩
 	if _flash_t > 0.0:
 		draw_circle(Vector2(0.0, -46.0), 34.0, Color(_flash_col.r, _flash_col.g, _flash_col.b, minf(0.32, _flash_t * 2.2)))
+

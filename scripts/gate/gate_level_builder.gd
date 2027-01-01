@@ -45,37 +45,61 @@ static func build_level(world_root: Node2D, stage_idx: int = 1, elite_choice: St
 	_add_solid(solids_node, solid_rects, Rect2(world_width, -240.0, 80.0, 1000.0), "wall")
 
 	var style_name: String = "bamboo" if biome == 0 else ("ice" if biome == 1 else "core")
+	var stairs: Array[Dictionary] = []
+	var props: Array[Dictionary] = []
 	if biome == 2:
 		# Boss 竞技场：双侧高台方便纵横腾挪
 		_add_oneway(solids_node, oneway_rects, Rect2(280.0, 384.0, 220.0, 20.0), style_name)
 		_add_oneway(solids_node, oneway_rects, Rect2(world_width - 500.0, 384.0, 220.0, 20.0), style_name)
 		_add_oneway(solids_node, oneway_rects, Rect2(world_width * 0.5 - 140.0, 290.0, 280.0, 20.0), style_name)
+		props.append({"kind": "jade_brazier", "pos": Vector2(180.0, GROUND_Y)})
+		props.append({"kind": "jade_brazier", "pos": Vector2(world_width * 0.5, GROUND_Y)})
+		props.append({"kind": "jade_brazier", "pos": Vector2(world_width - 300.0, GROUND_Y)})
 	else:
-		# 按 stage_idx 确定性变化的平台布局
+		# 按 stage_idx 确定性变化的平台布局（高低差配实体石阶过渡）
 		var seg_count: int = 5 if biome == 0 else 6
 		var step_x: float = (world_width - 520.0) / float(seg_count)
 		for i in seg_count:
-			var px: float = 280.0 + float(i) * step_x + rng.randf_range(-24.0, 24.0)
-			var py: float = rng.randf_range(305.0, 422.0)
+			var px: float = 280.0 + float(i) * step_x + rng.randf_range(-20.0, 20.0)
+			var py: float = rng.randf_range(312.0, 418.0)
 			var pw: float = rng.randf_range(168.0, 228.0)
 			if i == 2 and biome == 0:
-				_add_solid(solids_node, solid_rects, Rect2(px, 434.0, 178.0, 106.0), "rock")
+				var rock_r := Rect2(px, 444.0, 196.0, 96.0)
+				_add_solid(solids_node, solid_rects, rock_r, "rock")
+				stairs.append({"base_x": rock_r.position.x, "top_y": rock_r.position.y, "bottom_y": GROUND_Y, "dir_right": false})
+				stairs.append({"base_x": rock_r.end.x, "top_y": rock_r.position.y, "bottom_y": GROUND_Y, "dir_right": true})
 			elif i == 1 and biome == 1:
-				moving_plats.append(_add_moving_plat(solids_node, Vector2(px, 345.0), Vector2(px + 180.0, 304.0), 140.0, 20.0))
+				moving_plats.append(_add_moving_plat(solids_node, Vector2(px, 345.0), Vector2(px + 180.0, 304.0), 148.0, 20.0))
+			elif i == 3 and biome == 1:
+				var plinth_r := Rect2(px, 456.0, 184.0, 84.0)
+				_add_solid(solids_node, solid_rects, plinth_r, "rock")
+				stairs.append({"base_x": plinth_r.position.x, "top_y": plinth_r.position.y, "bottom_y": GROUND_Y, "dir_right": false})
+				stairs.append({"base_x": plinth_r.end.x, "top_y": plinth_r.position.y, "bottom_y": GROUND_Y, "dir_right": true})
 			else:
 				_add_oneway(solids_node, oneway_rects, Rect2(px, py, pw, 20.0), style_name)
+		# 背景氛围点缀（不挡路）
+		var prop_x: float = 160.0
+		var p_idx: int = 0
+		while prop_x < world_width - 260.0:
+			if biome == 0:
+				var pkind: String = "lantern" if (p_idx % 3 == 0) else ("moss_rock" if p_idx % 3 == 1 else "bamboo_stump")
+				props.append({"kind": pkind, "pos": Vector2(prop_x, GROUND_Y)})
+			else:
+				props.append({"kind": "gear_post" if p_idx % 2 == 0 else "jade_brazier", "pos": Vector2(prop_x, GROUND_Y)})
+			prop_x += 340.0
+			p_idx += 1
 		# 机关密度随周目递增（留出充足安全落脚点）
-		var hz_count: int = mini(4, 1 + int(loop_num / 2))
+		var hz_count: int = mini(3, 1 + int(loop_num / 2))
 		for h in hz_count:
-			var hx: float = 520.0 + float(h) * ((world_width - 960.0) / maxf(1.0, float(hz_count)))
+			var hx: float = 540.0 + float(h) * ((world_width - 1020.0) / maxf(1.0, float(hz_count)))
 			hazards.append({
 				"rect": Rect2(hx, GROUND_Y - 26.0, 96.0, 26.0),
 				"kind": "ice_spike" if biome == 1 else "spike",
 			})
 
-	# 单境拾取物（严格控制金币期望，确保整局受 <= 180 封顶约束）
+	# 单境拾取物（严格控制金币期望，确保整局受 <= 180 封顶约束；灵果大口回血）
 	pickups.append({"pos": Vector2(world_width * 0.34, 304.0 if biome != 2 else GROUND_Y - 36.0), "kind": "coin", "val": 12, "collected": false})
-	pickups.append({"pos": Vector2(world_width * 0.68, 352.0 if biome != 2 else GROUND_Y - 36.0), "kind": "fruit", "val": 2, "collected": false})
+	pickups.append({"pos": Vector2(world_width * 0.68, 352.0 if biome != 2 else GROUND_Y - 36.0), "kind": "fruit", "val": 35, "collected": false})
 	if biome != 2:
 		pickups.append({"pos": Vector2(world_width * 0.80, GROUND_Y - 34.0), "kind": "coin", "val": 15, "collected": false})
 
@@ -138,6 +162,8 @@ static func build_level(world_root: Node2D, stage_idx: int = 1, elite_choice: St
 		"solid_rects": solid_rects,
 		"oneway_rects": oneway_rects,
 		"moving_plats": moving_plats,
+		"stairs": stairs,
+		"props": props,
 		"hazards": hazards,
 		"pickups": pickups,
 		"enemy_spawns": enemy_spawns,

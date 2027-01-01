@@ -72,48 +72,48 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			display_name = "天虎"
 			title_text = "烈焰拳・精英守卫"
 			is_final_boss = false
-			max_hp = 230
+			max_hp = 180
 			radius = 52.0
 			display_h = 152.0
 			accent = GateArt.FIRE_ORANGE
 			sprite_tint = Color(1.12, 0.86, 0.72, 1.0)
-			_windup_total = 0.36
+			_windup_total = 0.48
 			if _opt_tex == null:
 				_opt_tex = GateArt.load_res_tex("res://assets/images/mon_golem.png")
 		"xuhuai":
 			display_name = "虚淮"
 			title_text = "冰封界・精英守卫"
 			is_final_boss = false
-			max_hp = 230
+			max_hp = 180
 			radius = 52.0
 			display_h = 158.0
 			accent = GateArt.ICE_BLUE
 			sprite_tint = Color(0.84, 0.96, 1.15, 1.0)
-			_windup_total = 0.38
+			_windup_total = 0.50
 			if _opt_tex == null:
 				_opt_tex = GateArt.load_res_tex("res://assets/images/mon_dragon.png")
 		"luozhu":
 			display_name = "洛竹"
 			title_text = "木灵影・精英守卫"
 			is_final_boss = false
-			max_hp = 220
+			max_hp = 170
 			radius = 50.0
 			display_h = 148.0
 			accent = GateArt.WHIP_JADE
 			sprite_tint = Color(0.86, 1.08, 0.92, 1.0)
-			_windup_total = 0.34
+			_windup_total = 0.46
 			if _opt_tex == null:
 				_opt_tex = GateArt.load_res_tex("res://assets/images/mon_fox.png")
 		"lingyao":
 			display_name = "灵遥 · 玄铁重傀"
 			title_text = "符阵机甲・关底首领"
 			is_final_boss = true
-			max_hp = 540
+			max_hp = 420
 			radius = 64.0
 			display_h = 192.0
 			accent = GateArt.GOLD
 			sprite_tint = Color.WHITE
-			_windup_total = 0.42
+			_windup_total = 0.55
 			if _opt_tex == null:
 				_opt_tex = GateArt.load_res_tex("res://assets/images/mon_golem.png")
 		_:
@@ -121,18 +121,18 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			display_name = "风息"
 			title_text = "木系豪夺・关底首领"
 			is_final_boss = true
-			max_hp = 500
+			max_hp = 390
 			radius = 62.0
 			display_h = 188.0
 			accent = GateArt.WHIP_JADE
 			sprite_tint = Color(0.88, 1.08, 0.98, 1.0)
-			_windup_total = 0.38
+			_windup_total = 0.50
 			if _opt_tex == null:
 				_opt_tex = GateArt.load_res_tex("res://assets/images/mon_dragon.png")
-	var hp_mult: float = 1.0 + float(loop_num - 1) * 0.32
+	var hp_mult: float = 1.0 + float(loop_num - 1) * 0.22
 	max_hp = int(round(float(max_hp) * hp_mult))
 	if loop_num >= 3:
-		_windup_total = maxf(0.28, _windup_total * 0.80)
+		_windup_total = maxf(0.38, _windup_total * 0.88)
 	hp = max_hp
 	hp_changed.emit(hp, max_hp, phase)
 
@@ -204,28 +204,28 @@ func tick(delta: float, player_pos: Vector2, player_hurt_rect: Rect2) -> void:
 	if loop_num >= 3:
 		_env_hazard_cd -= delta
 		if _env_hazard_cd <= 0.0:
-			_env_hazard_cd = 3.2
+			_env_hazard_cd = 4.2
 			var hx: float = clampf(player_pos.x + randf_range(-80.0, 80.0), arena_min_x + 60.0, arena_max_x - 60.0)
 			projectile_spawned.emit({
-				"pos": Vector2(hx, ground_y - 340.0), "vel": Vector2(0.0, 380.0), "dmg": 1,
+				"pos": Vector2(hx, ground_y - 340.0), "vel": Vector2(0.0, 285.0), "dmg": 16 if is_final_boss else 14,
 				"kind": "env_bolt", "color": GateArt.SPARK_YELLOW if boss_id != "xuhuai" else GateArt.ICE_BLUE,
-				"life": 1.6, "radius": 14.0, "pierce": false, "from_player": false,
+				"life": 2.1, "radius": 14.0, "pierce": false, "from_player": false,
 			})
 
 	if _shockwave_x >= 0.0:
-		_shockwave_x += _shockwave_dir * 450.0 * delta
+		_shockwave_x += _shockwave_dir * 340.0 * delta
 		var sw_rect := Rect2(_shockwave_x - 24.0, ground_y - 46.0, 48.0, 48.0)
 		if sw_rect.intersects(player_hurt_rect):
-			melee_hit_player.emit(1, _shockwave_x)
+			melee_hit_player.emit(22 if is_final_boss else 18, _shockwave_x)
 		if _shockwave_x < arena_min_x - 100.0 or _shockwave_x > arena_max_x + 100.0:
 			_shockwave_x = -1.0
 
 	_state_t -= delta
-	var speed_mult: float = (1.36 if phase == 2 else 1.0) * (1.0 + float(loop_num - 1) * 0.08)
+	var speed_mult: float = (1.28 if phase == 2 else 1.0) * (1.0 + float(loop_num - 1) * 0.06)
 	match _state:
 		"idle":
 			global_position.y = ground_y
-			global_position.x = clampf(global_position.x + float(facing) * 72.0 * speed_mult * delta, arena_min_x + 60.0, arena_max_x - 60.0)
+			global_position.x = clampf(global_position.x + float(facing) * 68.0 * speed_mult * delta, arena_min_x + 60.0, arena_max_x - 60.0)
 			if _state_t <= 0.0:
 				_state = "windup"
 				_state_t = _windup_total
@@ -241,14 +241,14 @@ func tick(delta: float, player_pos: Vector2, player_hurt_rect: Rect2) -> void:
 				_dash_vel_x = move_toward(_dash_vel_x, 0.0, 740.0 * delta)
 			if _state_t <= 0.0:
 				_state = "recover"
-				_state_t = 0.95 / speed_mult
+				_state_t = 1.25 / speed_mult
 		"recover":
 			if _state_t <= 0.0:
 				_state = "idle"
-				_state_t = 0.95 / speed_mult
+				_state_t = 1.25 / speed_mult
 
 	if get_hit_rect().intersects(player_hurt_rect):
-		melee_hit_player.emit(1, global_position.x)
+		melee_hit_player.emit(16 if is_final_boss else 14, global_position.x)
 	queue_redraw()
 
 
@@ -259,39 +259,39 @@ func _execute_skill(player_pos: Vector2) -> void:
 	var dir: Vector2 = (player_pos + Vector2(0.0, -38.0) - origin).normalized()
 	match boss_id:
 		"tianhu":
-			_dash_vel_x = float(facing) * 520.0
-			projectile_spawned.emit({"pos": origin, "vel": Vector2(float(facing) * 360.0, 0.0), "dmg": 1, "kind": "flame_shot", "color": GateArt.FIRE_ORANGE, "life": 1.6, "radius": 18.0, "pierce": false, "from_player": false})
+			_dash_vel_x = float(facing) * 440.0
+			projectile_spawned.emit({"pos": origin, "vel": Vector2(float(facing) * 270.0, 0.0), "dmg": 16, "kind": "flame_shot", "color": GateArt.FIRE_ORANGE, "life": 2.1, "radius": 18.0, "pierce": false, "from_player": false})
 			if s == 1:
 				_shockwave_x = global_position.x
 				_shockwave_dir = float(facing)
 		"xuhuai":
 			for i in 3:
 				var off_x: float = (float(i) - 1.0) * 120.0
-				projectile_spawned.emit({"pos": Vector2(clampf(player_pos.x + off_x, arena_min_x + 40.0, arena_max_x - 40.0), ground_y - 320.0), "vel": Vector2(0.0, 320.0), "dmg": 1, "kind": "ice_shard", "color": GateArt.ICE_BLUE, "life": 1.6, "radius": 14.0, "pierce": false, "from_player": false})
+				projectile_spawned.emit({"pos": Vector2(clampf(player_pos.x + off_x, arena_min_x + 40.0, arena_max_x - 40.0), ground_y - 320.0), "vel": Vector2(0.0, 240.0), "dmg": 16, "kind": "ice_shard", "color": GateArt.ICE_BLUE, "life": 2.2, "radius": 14.0, "pierce": false, "from_player": false})
 		"luozhu":
 			var target_x: float = clampf(player_pos.x + (180.0 if player_pos.x < (arena_min_x + arena_max_x) * 0.5 else -180.0), arena_min_x + 60.0, arena_max_x - 60.0)
 			global_position.x = target_x
 			facing = -1 if player_pos.x < global_position.x else 1
-			projectile_spawned.emit({"pos": global_position + Vector2(float(facing) * 20.0, -40.0), "vel": Vector2(float(facing) * 430.0, 0.0), "dmg": 1, "kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 0.9, "radius": 16.0, "pierce": false, "from_player": false})
+			projectile_spawned.emit({"pos": global_position + Vector2(float(facing) * 20.0, -40.0), "vel": Vector2(float(facing) * 320.0, 0.0), "dmg": 16, "kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 1.2, "radius": 16.0, "pierce": false, "from_player": false})
 		"fengxi":
 			if s == 0:
 				for i in (4 if phase == 2 else 3):
-					var vy: float = (float(i) - 1.5) * 30.0
-					projectile_spawned.emit({"pos": origin, "vel": Vector2(float(facing) * (440.0 + float(i) * 40.0), vy), "dmg": 1, "kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 1.5, "radius": 16.0, "pierce": false, "from_player": false})
+					var vy: float = (float(i) - 1.5) * 28.0
+					projectile_spawned.emit({"pos": origin, "vel": Vector2(float(facing) * (330.0 + float(i) * 30.0), vy), "dmg": 18, "kind": "vine_lash", "color": GateArt.WHIP_JADE, "life": 2.0, "radius": 16.0, "pierce": false, "from_player": false})
 			elif s == 1:
 				var dest_x: float = clampf(player_pos.x + (220.0 if player_pos.x < (arena_min_x + arena_max_x) * 0.5 else -220.0), arena_min_x + 64.0, arena_max_x - 64.0)
 				global_position.x = dest_x
 				facing = -1 if player_pos.x < global_position.x else 1
-				_dash_vel_x = float(facing) * (580.0 if phase == 2 else 460.0)
+				_dash_vel_x = float(facing) * (490.0 if phase == 2 else 390.0)
 			else:
 				for i in 5:
 					var ang: float = -0.6 + float(i) * 0.3
-					var v: Vector2 = Vector2(float(facing) * cos(ang), sin(ang)) * 320.0
-					projectile_spawned.emit({"pos": origin, "vel": v, "dmg": 1, "kind": "spirit_orb", "color": GateArt.CYAN, "life": 2.0, "radius": 13.0, "pierce": false, "from_player": false})
+					var v: Vector2 = Vector2(float(facing) * cos(ang), sin(ang)) * 240.0
+					projectile_spawned.emit({"pos": origin, "vel": v, "dmg": 18, "kind": "spirit_orb", "color": GateArt.CYAN, "life": 2.5, "radius": 13.0, "pierce": false, "from_player": false})
 		"lingyao":
 			if s == 0:
-				projectile_spawned.emit({"pos": origin, "vel": dir * 480.0, "dmg": 1, "kind": "laser_bolt", "color": GateArt.ROSE, "life": 1.6, "radius": 16.0, "pierce": false, "from_player": false})
-				projectile_spawned.emit({"pos": origin + Vector2(0, -32), "vel": Vector2(float(facing) * 430.0, 0.0), "dmg": 1, "kind": "laser_bolt", "color": GateArt.GOLD, "life": 1.6, "radius": 13.0, "pierce": false, "from_player": false})
+				projectile_spawned.emit({"pos": origin, "vel": dir * 360.0, "dmg": 18, "kind": "laser_bolt", "color": GateArt.ROSE, "life": 2.1, "radius": 16.0, "pierce": false, "from_player": false})
+				projectile_spawned.emit({"pos": origin + Vector2(0, -32), "vel": Vector2(float(facing) * 320.0, 0.0), "dmg": 18, "kind": "laser_bolt", "color": GateArt.GOLD, "life": 2.1, "radius": 13.0, "pierce": false, "from_player": false})
 			elif s == 1:
 				minion_requested.emit("armored_drone", Vector2(clampf((arena_min_x + arena_max_x) * 0.5, arena_min_x + 120.0, arena_max_x - 120.0), ground_y))
 			else:

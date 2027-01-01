@@ -53,14 +53,24 @@ var _final_boss: GateBoss = null
 var _projectiles: Array[Dictionary] = []
 var _frost_clouds: Array[Dictionary] = []
 var _fx_list: Array[Dictionary] = []
+var _heal_orbs: Array[Dictionary] = []
+var _float_texts: Array[Dictionary] = []
 var _weather_particles: Array[Dictionary] = []
 var _ripples: Array[Dictionary] = []
+var _sfx_last_ms: Dictionary = {}
 var _modal_active_count: int = 0
+var _cam_y: float = 360.0
+var _cam_lock_active: bool = false
+var _hp_cur_disp: int = 120
+var _hp_max_disp: int = 120
+var _hp_trail_val: float = 120.0
+var _hp_trail_delay: float = 0.0
 
 # HUD
 var _hud_layer: CanvasLayer
 var _top_bar: MarginContainer
-var _hp_label: Label
+var _hp_bar_ctrl: Control
+var _hp_num_label: Label
 var _boon_label: Label
 var _spirit_bar: ProgressBar
 var _spirit_label: Label
@@ -73,6 +83,7 @@ var _boss_name_label: Label
 var _boss_bar: ProgressBar
 var _banner_label: Label
 var _banner_t: float = 0.0
+var _portal_guide_lbl: Control
 
 
 func _ready() -> void:
@@ -219,9 +230,15 @@ func _load_stage(target_stage: int, is_initial: bool = false) -> void:
 	biome_idx = GateLevelBuilder.get_biome(stage_idx)
 	loop_num = GateLevelBuilder.get_loop(stage_idx)
 	portal_open = false
+	_cam_lock_active = false
+	_cam_y = 360.0
+	_shake_t = 0.0
+	_shake_mag = 0.0
 	_projectiles.clear()
 	_frost_clouds.clear()
 	_fx_list.clear()
+	_heal_orbs.clear()
+	_float_texts.clear()
 	_enemies.clear()
 	_elite_boss = null
 	_final_boss = null
@@ -237,6 +254,7 @@ func _load_stage(target_stage: int, is_initial: bool = false) -> void:
 		String(args.get("elite", "")),
 		String(args.get("boss", ""))
 	)
+	_camera.limit_left = 0
 	_camera.limit_right = int(float(_level_data.get("world_width", 2400.0)))
 
 	_level_canvas = Node2D.new()
@@ -277,13 +295,20 @@ func _load_stage(target_stage: int, is_initial: bool = false) -> void:
 	_player.setup_hero(hero_key)
 	_player.set_boons(boons)
 	_player.set_touch_controls(_touch)
+	_player.set_assist_target_fn(_find_assist_target)
 	if keep_hp > 0:
 		_player.hp = mini(_player.max_hp, keep_hp)
 		_player.spirit = clampf(keep_spirit, 0.0, GatePlayer.SPIRIT_MAX)
-		if GateBoons.get_level(boons, "soul_mend") > 0:
-			_player.heal(1)
+		# 每通关一境自动回复 35% 最大生命（含青露归元额外 15%）
+		_player.on_stage_clear_heal()
+		_hp_trail_val = float(_player.hp)
+		_hp_trail_delay = 0.0
 		_on_player_hp_changed(_player.hp, _player.max_hp)
 		_on_player_spirit_changed(_player.spirit, _player.spirit / GatePlayer.SPIRIT_MAX)
+	else:
+		_hp_trail_val = float(_player.hp)
+		_hp_trail_delay = 0.0
+		_on_player_hp_changed(_player.hp, _player.max_hp)
 
 	var spawns: Array = _level_data.get("enemy_spawns", []) as Array
 	for item_v in spawns:
@@ -392,21 +417,26 @@ func _build_hud() -> void:
 	_top_bar.add_child(row)
 
 	var left_p: PanelContainer = UIKit.panel(Color(0.048, 0.112, 0.105, 0.94), 18, GateArt.CYAN, 0, 10)
-	left_p.custom_minimum_size = Vector2(360, 0)
+	left_p.custom_minimum_size = Vector2(448, 0)
 	left_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left_p)
-	var lv: VBoxContainer = UIKit.vbox(4)
+	var lv: VBoxContainer = UIKit.vbox(5)
 	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_p.add_child(lv)
 	var lhead: HBoxContainer = UIKit.hbox(8)
 	lv.add_child(lhead)
 	var meta_d: Dictionary = GameData.hero(hero_key)
 	lhead.add_child(UIKit.label(String(meta_d.get("short", "小黑")), 16, GateArt.PAPER_WHITE))
-	_hp_label = UIKit.label("♥♥♥♥♥", 17, GateArt.ROSE)
-	_hp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lhead.add_child(_hp_label)
-	_boon_label = UIKit.label("灵纹 0", 15, GateArt.GOLD)
-	lhead.add_child(_boon_label)
+	_hp_bar_ctrl = Control.new()
+	_hp_bar_ctrl.custom_minimum_size = Vector2(276, 22)
+	_hp_bar_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hp_bar_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bar_ctrl.draw.connect(_draw_hp_bar)
+	lhead.add_child(_hp_bar_ctrl)
+	_hp_num_label = UIKit.label("120 / 120", 14, GateArt.PAPER_WHITE)
+	_hp_num_label.custom_minimum_size = Vector2(78, 0)
+	_hp_num_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lhead.add_child(_hp_num_label)
 	var srow: HBoxContainer = UIKit.hbox(8)
 	lv.add_child(srow)
 	_spirit_bar = UIKit.progress(0.0, 100.0, GateArt.CYAN, 10, false)
@@ -414,6 +444,8 @@ func _build_hud() -> void:
 	srow.add_child(_spirit_bar)
 	_spirit_label = UIKit.label("灵力 0", 14, GateArt.CYAN)
 	srow.add_child(_spirit_label)
+	_boon_label = UIKit.label("灵纹 0", 14, GateArt.GOLD)
+	srow.add_child(_boon_label)
 
 	var mid_p: PanelContainer = UIKit.panel(Color(0.048, 0.112, 0.105, 0.94), 18, GateArt.GOLD, 0, 10)
 	mid_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -429,7 +461,7 @@ func _build_hud() -> void:
 	mv.add_child(_realm_label)
 
 	var right_p: PanelContainer = UIKit.panel(Color(0.048, 0.112, 0.105, 0.94), 18, GateArt.CYAN, 0, 10)
-	right_p.custom_minimum_size = Vector2(290, 0)
+	right_p.custom_minimum_size = Vector2(270, 0)
 	row.add_child(right_p)
 	var rh: HBoxContainer = UIKit.hbox(10)
 	right_p.add_child(rh)
@@ -471,6 +503,21 @@ func _build_hud() -> void:
 	_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner_label.modulate.a = 0.0
 	root.add_child(_banner_label)
+
+	# 清关后右侧边缘「灵门已开 →」引导指示器
+	_portal_guide_lbl = Control.new()
+	_portal_guide_lbl.anchor_left = 1.0
+	_portal_guide_lbl.anchor_right = 1.0
+	_portal_guide_lbl.anchor_top = 0.46
+	_portal_guide_lbl.anchor_bottom = 0.46
+	_portal_guide_lbl.offset_left = -168.0
+	_portal_guide_lbl.offset_right = -18.0
+	_portal_guide_lbl.offset_top = -24.0
+	_portal_guide_lbl.offset_bottom = 24.0
+	_portal_guide_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portal_guide_lbl.visible = false
+	_portal_guide_lbl.draw.connect(_draw_portal_guide)
+	root.add_child(_portal_guide_lbl)
 
 
 func _build_touch() -> void:
@@ -568,6 +615,17 @@ func _physics_process(delta: float) -> void:
 	if _iai_canvas != null:
 		_iai_canvas.queue_redraw()
 
+	# 延迟 0.35s 白色缓冲残血条平滑追落 + 低血量（< 30%）脉冲刷新
+	if _hp_trail_val > float(_hp_cur_disp):
+		if _hp_trail_delay > 0.0:
+			_hp_trail_delay = maxf(0.0, _hp_trail_delay - delta)
+		else:
+			_hp_trail_val = move_toward(_hp_trail_val, float(_hp_cur_disp), maxf(32.0, float(_hp_max_disp) * 0.65) * delta)
+	else:
+		_hp_trail_val = float(_hp_cur_disp)
+	if _hp_bar_ctrl != null:
+		_hp_bar_ctrl.queue_redraw()
+
 	# 5 分钟倒计时（严格随 SceneTree 暂停）
 	time_left = maxf(0.0, time_left - delta)
 	_update_timer_hud()
@@ -608,27 +666,60 @@ func _physics_process(delta: float) -> void:
 	_update_frost_clouds(delta)
 	_update_projectiles(delta, p_hurt)
 	_update_hazards_and_pickups(p_hurt)
+	_update_heal_orbs(delta, p_hurt)
+	_update_float_texts(delta)
 	_update_fx(delta)
 	_update_weather(delta)
 
+	var px: float = float(_level_data.get("portal_x", 2200.0))
 	if not portal_open:
 		_check_stage_clear()
 	else:
-		var px: float = float(_level_data.get("portal_x", 2200.0))
 		if absf(_player.global_position.x - px) < 62.0:
 			open_boon_modal()
 			return
+	if _portal_guide_lbl != null:
+		var show_guide: bool = portal_open and (px - _camera.position.x > 520.0)
+		_portal_guide_lbl.visible = show_guide
+		if show_guide:
+			_portal_guide_lbl.queue_redraw()
 
+	# 镜头：微前瞻 + 垂直防抖死区 + 锁屏精英/Boss 房平滑限定 + 克制震屏
 	var ww: float = float(_level_data.get("world_width", 2400.0))
-	var cam_target_x: float = clampf(_player.global_position.x + float(_player.facing) * 110.0, 640.0, maxf(640.0, ww - 640.0))
+	var min_cam_x: float = 640.0
+	var max_cam_x: float = maxf(640.0, ww - 640.0)
+	var lock_active: bool = false
+	if _elite_boss != null and is_instance_valid(_elite_boss) and not _elite_boss.is_dead() and _player.global_position.x > ww - 1020.0:
+		min_cam_x = maxf(640.0, ww - 1040.0 + 400.0)
+		lock_active = true
+	elif _final_boss != null and is_instance_valid(_final_boss) and not _final_boss.is_dead():
+		lock_active = true
+	_cam_lock_active = lock_active
+	var cam_target_x: float = clampf(_player.global_position.x + float(_player.facing) * 110.0, min_cam_x, max_cam_x)
+	if lock_active and _elite_boss != null and is_instance_valid(_elite_boss) and not _elite_boss.is_dead():
+		cam_target_x = clampf((_player.global_position.x + _elite_boss.global_position.x) * 0.5, 640.0, max_cam_x)
+	# 垂直死区：常规小跳不剧烈晃动，跨大落差或落地时平滑跟随
+	var desired_cam_y: float = 360.0
+	var p_dy: float = _player.global_position.y - 540.0
+	if p_dy < -170.0:
+		desired_cam_y = clampf(360.0 + (p_dy + 170.0) * 0.35, 290.0, 360.0)
+	elif p_dy > 40.0:
+		desired_cam_y = clampf(360.0 + (p_dy - 40.0) * 0.45, 360.0, 410.0)
+	_cam_y = lerpf(_cam_y, desired_cam_y, minf(1.0, delta * 5.0))
 	var shake_off: Vector2 = Vector2.ZERO
 	if _shake_t > 0.0:
 		_shake_t = maxf(0.0, _shake_t - delta)
-		shake_off = Vector2(sin(_elapsed * 70.0), cos(_elapsed * 63.0)) * _shake_mag * (_shake_t * 3.5)
-	_camera.position = Vector2(cam_target_x, 360.0) + shake_off
+		shake_off = Vector2(sin(_elapsed * 70.0), cos(_elapsed * 63.0)) * _shake_mag * (_shake_t * 3.0)
+	_camera.position = Vector2(cam_target_x, _cam_y) + shake_off
 
 	if _touch != null:
-		_touch.set_hud_state(_player.spirit / GatePlayer.SPIRIT_MAX, _player.spirit >= GatePlayer.ART_COST, _player.spirit >= GatePlayer.SPIRIT_MAX)
+		_touch.set_hud_state(
+			_player.spirit / GatePlayer.SPIRIT_MAX,
+			_player.spirit >= GatePlayer.ART_COST,
+			_player.spirit >= GatePlayer.SPIRIT_MAX,
+			_player.get_dash_cd_ratio(),
+			_player.get_slash_cd_ratio()
+		)
 	if _bg_canvas != null:
 		_bg_canvas.queue_redraw()
 	if _level_canvas != null:
@@ -637,6 +728,113 @@ func _physics_process(delta: float) -> void:
 		_fx_canvas.queue_redraw()
 	if _weather_canvas != null:
 		_weather_canvas.queue_redraw()
+
+
+func _find_assist_target(origin: Vector2, max_dist: float) -> Variant:
+	var best_pos: Vector2 = Vector2.ZERO
+	var best_d: float = max_dist + 0.01
+	var found: bool = false
+	for en in _enemies:
+		if is_instance_valid(en) and not en.is_dead():
+			var d: float = absf(en.global_position.x - origin.x)
+			var dy: float = absf(en.global_position.y - origin.y)
+			if d < best_d and dy < 110.0:
+				best_d = d
+				best_pos = en.global_position
+				found = true
+	for b in [_elite_boss, _final_boss]:
+		if b != null and is_instance_valid(b) and not b.is_dead() and b.active:
+			var d: float = absf(b.global_position.x - origin.x)
+			var dy: float = absf(b.global_position.y - origin.y)
+			if d < best_d and dy < 130.0:
+				best_d = d
+				best_pos = b.global_position
+				found = true
+	return best_pos if found else null
+
+
+func _spawn_heal_orb(pos: Vector2, val: int, is_big: bool = false) -> void:
+	_heal_orbs.append({
+		"pos": pos,
+		"vel": Vector2(randf_range(-40.0, 40.0), -180.0),
+		"val": val,
+		"big": is_big,
+		"life": 12.0,
+		"t": 0.0,
+	})
+
+
+func _update_heal_orbs(delta: float, p_hurt: Rect2) -> void:
+	var g_y: float = float(_level_data.get("ground_y", 540.0))
+	var p_center: Vector2 = _player.global_position + Vector2(0.0, -34.0)
+	for i in range(_heal_orbs.size() - 1, -1, -1):
+		var orb: Dictionary = _heal_orbs[i] as Dictionary
+		var life: float = float(orb["life"]) - delta
+		orb["life"] = life
+		orb["t"] = float(orb["t"]) + delta
+		if life <= 0.0:
+			_heal_orbs.remove_at(i)
+			continue
+		var pos: Vector2 = orb["pos"] as Vector2
+		var vel: Vector2 = orb["vel"] as Vector2
+		var dist: float = pos.distance_to(p_center)
+		if dist < 190.0:
+			# 自动轻微吸附
+			var pull: Vector2 = (p_center - pos).normalized() * lerpf(160.0, 420.0, 1.0 - dist / 190.0)
+			vel = vel.lerp(pull, minf(1.0, delta * 9.0))
+			pos += vel * delta
+		else:
+			vel.x = move_toward(vel.x, 0.0, 140.0 * delta)
+			vel.y = minf(vel.y + 720.0 * delta, 360.0)
+			pos += vel * delta
+			if pos.y > g_y - 16.0:
+				pos.y = g_y - 16.0
+				vel.y = -vel.y * 0.35
+		orb["pos"] = pos
+		orb["vel"] = vel
+		var pick_r: float = 40.0 if bool(orb["big"]) else 34.0
+		if p_hurt.has_point(pos) or dist < pick_r:
+			var val: int = int(orb["val"])
+			_player.heal(val)
+			_spawn_fx("ring", pos, Color(0.32, 0.94, 0.62), 54.0 if bool(orb["big"]) else 38.0)
+			_play_sfx_throttled("star_pop", 1.15 if bool(orb["big"]) else 1.32, 0.08)
+			_heal_orbs.remove_at(i)
+
+
+func _spawn_float_text(pos: Vector2, text: String, col: Color, size_px: int = 20) -> void:
+	_float_texts.append({
+		"pos": pos + Vector2(randf_range(-14.0, 14.0), -10.0),
+		"vel": Vector2(randf_range(-18.0, 18.0), -78.0),
+		"text": text,
+		"color": col,
+		"size": size_px,
+		"t": 0.0,
+		"dur": 0.68,
+	})
+
+
+func _update_float_texts(delta: float) -> void:
+	for i in range(_float_texts.size() - 1, -1, -1):
+		var ft: Dictionary = _float_texts[i] as Dictionary
+		var nt: float = float(ft["t"]) + delta
+		ft["t"] = nt
+		if nt >= float(ft["dur"]):
+			_float_texts.remove_at(i)
+			continue
+		var vel: Vector2 = ft["vel"] as Vector2
+		var pos: Vector2 = ft["pos"] as Vector2
+		pos += vel * delta
+		vel.y *= 0.92
+		ft["pos"] = pos
+		ft["vel"] = vel
+
+
+func _play_sfx_throttled(nm: String, pitch: float = 1.0, min_gap_sec: float = 0.055) -> void:
+	var last_t: float = float(_sfx_last_ms.get(nm, -99.0))
+	if _elapsed - last_t < min_gap_sec:
+		return
+	_sfx_last_ms[nm] = _elapsed
+	AudioManager.play_sfx(nm, pitch)
 
 
 func _update_weather(delta: float) -> void:
@@ -682,7 +880,8 @@ func _check_stage_clear() -> void:
 	var final_alive: bool = _final_boss != null and is_instance_valid(_final_boss) and not _final_boss.is_dead()
 	if alive_en == 0 and not elite_alive and not final_alive and not portal_open:
 		portal_open = true
-		_show_banner("灵门开启！前往终点择取赐福", GateArt.GOLD, 2.2)
+		_show_banner("灵门开启！前往右侧择取赐福", GateArt.GOLD, 2.2)
+		_play_sfx_throttled("star_pop", 1.15, 0.20)
 
 
 func _update_frost_clouds(delta: float) -> void:
@@ -726,7 +925,9 @@ func _update_projectiles(delta: float, p_hurt: Rect2) -> void:
 			var hit_any: bool = false
 			for en in _enemies:
 				if is_instance_valid(en) and not en.is_dead() and rect.intersects(en.get_hit_rect()):
-					var killed: bool = en.take_damage(int(pr["dmg"]), pos.x, bool(pr.get("pierce", false)), false, GateBoons.get_level(boons, "armor_break"))
+					var pdmg: int = int(pr["dmg"])
+					var killed: bool = en.take_damage(pdmg, pos.x, bool(pr.get("pierce", false)), false, GateBoons.get_level(boons, "armor_break"))
+					_spawn_float_text(pos + Vector2(0.0, -18.0), "%d" % pdmg, GateArt.GOLD if bool(pr.get("pierce", false)) else GateArt.PAPER_WHITE, 21)
 					if bool(pr.get("burn", false)) and not killed:
 						en.apply_burn(10, 2.8)
 					if killed:
@@ -738,7 +939,9 @@ func _update_projectiles(delta: float, p_hurt: Rect2) -> void:
 			if not hit_any or bool(pr.get("pierce", false)):
 				for b in [_elite_boss, _final_boss]:
 					if b != null and is_instance_valid(b) and not b.is_dead() and b.active and rect.intersects(b.get_hit_rect()):
-						b.take_damage(int(pr["dmg"]), pos.x, GateBoons.get_level(boons, "armor_break"))
+						var bdmg: int = int(pr["dmg"])
+						b.take_damage(bdmg, pos.x, GateBoons.get_level(boons, "armor_break"))
+						_spawn_float_text(pos + Vector2(0.0, -18.0), "%d" % bdmg, GateArt.GOLD if bool(pr.get("pierce", false)) else GateArt.PAPER_WHITE, 23)
 						if bool(pr.get("burn", false)):
 							b.apply_burn(12, 3.0)
 						_add_score(36)
@@ -787,7 +990,8 @@ func _update_hazards_and_pickups(p_hurt: Rect2) -> void:
 		var h: Dictionary = h_v as Dictionary
 		var r: Rect2 = h["rect"] as Rect2
 		if r.intersects(p_hurt):
-			_player.take_damage(1, r.position.x + r.size.x * 0.5)
+			# 尖刺伤害 8 并触发向上轻弹而非持续扣血
+			_player.bounce_from_hazard(8, r.position.x + r.size.x * 0.5)
 	var pks: Array = _level_data.get("pickups", []) as Array
 	for pk_v in pks:
 		var pk: Dictionary = pk_v as Dictionary
@@ -802,11 +1006,11 @@ func _update_hazards_and_pickups(p_hurt: Rect2) -> void:
 				picked_coins = mini(GameState.GATE_MAX_COINS_PER_RUN, picked_coins + val)
 				_add_score(val * 6)
 				_spawn_fx("ring", p, GateArt.GOLD, 48.0)
-				AudioManager.play_sfx("coin_reward")
+				_play_sfx_throttled("coin_reward", 1.0, 0.08)
 			elif kind == "fruit":
 				_player.heal(val)
 				_add_score(80)
-				AudioManager.play_sfx("star_pop")
+				_play_sfx_throttled("star_pop", 1.15, 0.08)
 
 
 func _update_fx(delta: float) -> void:
@@ -820,6 +1024,7 @@ func _update_fx(delta: float) -> void:
 
 func _on_player_melee(hit_rect: Rect2, dmg: int, kind: String, _knock_dir: int, meta: Dictionary) -> void:
 	var is_air: bool = bool(meta.get("is_air", false))
+	var is_crit: bool = bool(meta.get("is_crit", false))
 	var launch: bool = bool(meta.get("launch", false))
 	var break_sh: bool = bool(meta.get("break_shield", false))
 	var ab_lv: int = int(meta.get("armor_break_lv", 0))
@@ -836,7 +1041,10 @@ func _on_player_melee(hit_rect: Rect2, dmg: int, kind: String, _knock_dir: int, 
 			continue
 		if hit_rect.intersects(en.get_hit_rect()):
 			hit_any = true
+			var hit_p: Vector2 = en.global_position + Vector2(0.0, -en.display_h * 0.72)
 			var killed: bool = en.take_damage(dmg, _player.global_position.x, break_sh, launch, ab_lv)
+			_spawn_float_text(hit_p, "%d" % dmg, GateArt.GOLD if is_crit else GateArt.PAPER_WHITE, 23 if is_crit else 19)
+			_spawn_fx("spark", hit_p, GateArt.GOLD if is_crit else GateArt.CYAN, 1.0)
 			if kind != "sword_aura":
 				_player.add_spirit(8.0)
 			if killed:
@@ -845,30 +1053,40 @@ func _on_player_melee(hit_rect: Rect2, dmg: int, kind: String, _knock_dir: int, 
 		if b != null and is_instance_valid(b) and not b.is_dead() and b.active:
 			if hit_rect.intersects(b.get_hit_rect()):
 				hit_any = true
+				var hit_p: Vector2 = b.global_position + Vector2(0.0, -b.display_h * 0.72)
 				b.take_damage(dmg, _player.global_position.x, ab_lv)
+				_spawn_float_text(hit_p, "%d" % dmg, GateArt.GOLD if is_crit else GateArt.PAPER_WHITE, 25 if is_crit else 20)
+				_spawn_fx("spark", hit_p, GateArt.GOLD if is_crit else GateArt.CYAN, 1.2)
 				if kind != "sword_aura":
 					_player.add_spirit(8.0)
 				_add_score(30)
-	if hit_any and is_air:
-		_player.on_air_slash_hit()
+	if hit_any:
+		_play_sfx_throttled("impact_crit" if is_crit else "impact", 1.15 if is_crit else 1.05, 0.055)
+		if is_air:
+			_player.on_air_slash_hit()
 
 
 func _on_parry_succeeded(pos: Vector2, _reflect_mult: float) -> void:
-	_shake_t = 0.20
-	_shake_mag = 9.0
+	_shake_t = 0.16
+	_shake_mag = 6.5
 	_parry_focus_t = 0.26
 	_parry_focus_pos = pos
 	_add_score(160)
 	_show_banner("灵反！", GateArt.GOLD, 0.72)
+	_spawn_float_text(pos + Vector2(0.0, -28.0), "灵反！", GateArt.CYAN.lerp(GateArt.GOLD, 0.45), 24)
 	var tp_lv: int = GateBoons.get_level(boons, "thunder_parry")
 	if tp_lv > 0:
 		for en in _enemies:
 			if is_instance_valid(en) and not en.is_dead() and absf(en.global_position.x - pos.x) < 380.0:
-				en.take_damage(32 + tp_lv * 20, pos.x, true, false, GateBoons.get_level(boons, "armor_break"))
+				var td: int = 32 + tp_lv * 20
+				en.take_damage(td, pos.x, true, false, GateBoons.get_level(boons, "armor_break"))
+				_spawn_float_text(en.global_position + Vector2(0.0, -64.0), "%d" % td, GateArt.SPARK_YELLOW, 22)
 				_spawn_fx("bolt", en.global_position + Vector2(0.0, -32.0), GateArt.SPARK_YELLOW, 76.0)
 		for b in [_elite_boss, _final_boss]:
 			if b != null and is_instance_valid(b) and not b.is_dead() and b.active and absf(b.global_position.x - pos.x) < 420.0:
-				b.take_damage(36 + tp_lv * 22, pos.x, GateBoons.get_level(boons, "armor_break"))
+				var bd: int = 36 + tp_lv * 22
+				b.take_damage(bd, pos.x, GateBoons.get_level(boons, "armor_break"))
+				_spawn_float_text(b.global_position + Vector2(0.0, -96.0), "%d" % bd, GateArt.SPARK_YELLOW, 24)
 				_spawn_fx("bolt", b.global_position + Vector2(0.0, -48.0), GateArt.SPARK_YELLOW, 98.0)
 
 
@@ -879,8 +1097,8 @@ func _on_dash_started(pos: Vector2, _facing: int, frost_lv: int) -> void:
 
 
 func _on_plunge_landed(pos: Vector2, shock_lv: int) -> void:
-	_shake_t = 0.16
-	_shake_mag = 7.0 + float(shock_lv) * 2.5
+	_shake_t = 0.14
+	_shake_mag = 5.5 + float(shock_lv) * 2.0
 	_spawn_fx("dust", pos, GateArt.PAPER_WHITE, 1.5)
 	_spawn_fx("ring", pos, GateArt.GOLD, 84.0 + float(shock_lv) * 42.0)
 
@@ -891,8 +1109,8 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 	var move_nm: String = GateArt.hero_art_name(hk, is_final)
 	if is_final:
 		_iai_t = 0.56
-		_shake_t = 0.34
-		_shake_mag = 14.0
+		_shake_t = 0.28
+		_shake_mag = 10.0
 		_show_banner("%s！" % move_nm, GateArt.GOLD, 1.35)
 		for i in range(_projectiles.size() - 1, -1, -1):
 			var pr: Dictionary = _projectiles[i] as Dictionary
@@ -901,6 +1119,7 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for en in _enemies:
 			if is_instance_valid(en) and not en.is_dead():
 				var killed: bool = en.take_damage(145, pos.x, true, true, ab_lv)
+				_spawn_float_text(en.global_position + Vector2(0.0, -64.0), "145", GateArt.GOLD, 26)
 				if flame_lv > 0 and not killed:
 					en.apply_burn(14 + flame_lv * 8, 3.5)
 				if killed:
@@ -908,12 +1127,13 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for b in [_elite_boss, _final_boss]:
 			if b != null and is_instance_valid(b) and not b.is_dead() and b.active:
 				b.take_damage(135, pos.x, ab_lv)
+				_spawn_float_text(b.global_position + Vector2(0.0, -96.0), "135", GateArt.GOLD, 28)
 				if flame_lv > 0:
 					b.apply_burn(16 + flame_lv * 10, 3.5)
 		_add_score(300)
 		return
-	_shake_t = 0.18
-	_shake_mag = 7.0
+	_shake_t = 0.14
+	_shake_mag = 5.5
 	_show_banner("%s！" % move_nm, GateArt.CYAN if hk == "xiaohei_human" else (GateArt.PAPER_WHITE if hk == "wuxian" else GateArt.GOLD), 0.9)
 	if hk == "xiaohei_human":
 		var rx: float = pos.x + (0.0 if dir >= 0 else -260.0)
@@ -921,6 +1141,7 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for en in _enemies:
 			if is_instance_valid(en) and not en.is_dead() and rr.intersects(en.get_hit_rect()):
 				var killed: bool = en.take_damage(68, pos.x, true, false, ab_lv)
+				_spawn_float_text(en.global_position + Vector2(0.0, -64.0), "68", GateArt.CYAN, 23)
 				if flame_lv > 0 and not killed:
 					en.apply_burn(12 + flame_lv * 6, 3.0)
 				if killed:
@@ -928,6 +1149,7 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for b in [_elite_boss, _final_boss]:
 			if b != null and is_instance_valid(b) and not b.is_dead() and b.active and rr.intersects(b.get_hit_rect()):
 				b.take_damage(68, pos.x, ab_lv)
+				_spawn_float_text(b.global_position + Vector2(0.0, -96.0), "68", GateArt.CYAN, 24)
 		_spawn_fx("slash", pos + Vector2(float(dir) * 86.0, 0.0), GateArt.CYAN, float(dir) * 1.45)
 	elif hk == "wuxian":
 		_spawn_fx("ring", pos, GateArt.GOLD, 112.0)
@@ -937,6 +1159,7 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for en in _enemies:
 			if is_instance_valid(en) and not en.is_dead() and rr.intersects(en.get_hit_rect()):
 				var killed: bool = en.take_damage(86, pos.x, true, true, ab_lv)
+				_spawn_float_text(en.global_position + Vector2(0.0, -64.0), "86", GateArt.GOLD, 24)
 				if flame_lv > 0 and not killed:
 					en.apply_burn(12 + flame_lv * 6, 3.0)
 				if killed:
@@ -944,6 +1167,7 @@ func _on_player_art(hk: String, pos: Vector2, dir: int, is_final: bool) -> void:
 		for b in [_elite_boss, _final_boss]:
 			if b != null and is_instance_valid(b) and not b.is_dead() and b.active and rr.intersects(b.get_hit_rect()):
 				b.take_damage(82, pos.x, ab_lv)
+				_spawn_float_text(b.global_position + Vector2(0.0, -96.0), "82", GateArt.GOLD, 24)
 		_spawn_fx("slash", pos + Vector2(float(dir) * 168.0, 0.0), GateArt.GOLD, float(dir) * 1.9)
 
 
@@ -953,19 +1177,26 @@ func _on_enemy_died(_en: GateEnemy, rpos: Vector2, coin_val: int, score_val: int
 	combo_timer = 4.0
 	_add_score(score_val + combo * 15)
 	_spawn_fx("ring", rpos, GateArt.GOLD, 56.0)
-	AudioManager.play_sfx("impact", 1.15)
+	_play_sfx_throttled("impact", 1.15, 0.06)
+	# 击杀普通怪在玩家血量 < 80% 时有 25% 概率掉落可轻微吸附回血灵珠（+15 HP）
+	if _player != null and not _player.dead and float(_player.hp) < float(_player.max_hp) * 0.80:
+		if randf() < 0.25:
+			_spawn_heal_orb(rpos, 15, false)
 	if should_split:
 		_spawn_enemy("spirit_blob", split_pos + Vector2(-36.0, 0.0), 110.0, [], true)
 		_spawn_enemy("spirit_blob", split_pos + Vector2(36.0, 0.0), 110.0, [], true)
 
 
 func _on_boss_died(_boss: GateBoss, is_final: bool, pos: Vector2) -> void:
-	_shake_t = 0.34
-	_shake_mag = 12.0
-	_spawn_fx("ring", pos, GateArt.GOLD, 220.0)
+	_shake_t = 0.26
+	_shake_mag = 9.0
+	_spawn_fx("ring", pos, GateArt.GOLD, 200.0)
 	AudioManager.play_sfx("victory")
 	_add_score(800 if is_final else 450)
 	picked_coins = mini(GameState.GATE_MAX_COINS_PER_RUN, picked_coins + (32 if is_final else 20))
+	# 击败精英必掉大回血灵果（+45 HP）
+	if not is_final:
+		_spawn_heal_orb(pos, 45, true)
 	_hide_boss_bar()
 	_check_stage_clear()
 
@@ -975,24 +1206,39 @@ func _on_projectile_spawned(data: Dictionary) -> void:
 
 
 func _on_fx_requested(kind: String, pos: Vector2, col: Color, val: float) -> void:
+	if kind == "heal":
+		_spawn_float_text(pos, "+%d" % int(round(val)), Color(0.32, 0.96, 0.62), 21)
+		return
+	elif kind == "damage":
+		_spawn_float_text(pos, "-%d" % int(round(val)), GateArt.ROSE, 21)
+		return
 	_spawn_fx(kind, pos, col, val)
 
 
 func _spawn_fx(kind: String, pos: Vector2, col: Color, val: float) -> void:
-	_fx_list.append({"kind": kind, "pos": pos, "color": col, "val": val, "t": 0.0, "dur": 0.32 if kind != "dust" else 0.28})
+	_fx_list.append({"kind": kind, "pos": pos, "color": col, "val": val, "t": 0.0, "dur": 0.24 if kind == "spark" else (0.32 if kind != "dust" else 0.28)})
 
 
 func _on_sfx_requested(nm: String, pitch: float) -> void:
-	AudioManager.play_sfx(nm, pitch)
+	_play_sfx_throttled(nm, pitch, 0.045)
 
 
 func _on_player_hp_changed(cur: int, max_v: int) -> void:
-	if _hp_label == null:
-		return
-	var s: String = ""
-	for i in max_v:
-		s += "♥" if i < cur else "♡"
-	_hp_label.text = s
+	var prev_cur: int = _hp_cur_disp
+	_hp_cur_disp = maxi(0, cur)
+	_hp_max_disp = maxi(1, max_v)
+	if _hp_cur_disp < prev_cur:
+		# 受击延迟 0.35s 后白色残血缓冲条平滑追落
+		_hp_trail_val = maxf(_hp_trail_val, float(prev_cur))
+		_hp_trail_delay = 0.35
+	elif _hp_cur_disp > int(_hp_trail_val):
+		_hp_trail_val = float(_hp_cur_disp)
+	if _hp_num_label != null:
+		_hp_num_label.text = "%d / %d" % [_hp_cur_disp, _hp_max_disp]
+		var low_hp: bool = float(_hp_cur_disp) / float(_hp_max_disp) < 0.30
+		_hp_num_label.label_settings.font_color = GateArt.ROSE if low_hp else GateArt.PAPER_WHITE
+	if _hp_bar_ctrl != null:
+		_hp_bar_ctrl.queue_redraw()
 
 
 func _on_player_spirit_changed(val: float, ratio: float) -> void:
@@ -1209,8 +1455,12 @@ func _finish_run(reason: String) -> void:
 	if finished:
 		return
 	finished = true
+	_shake_t = 0.0
+	_shake_mag = 0.0
 	Engine.time_scale = 1.0
 	get_tree().paused = false
+	if _portal_guide_lbl != null:
+		_portal_guide_lbl.visible = false
 	if _touch != null:
 		_touch.reset_all()
 		_touch.visible = false
@@ -1316,10 +1566,80 @@ func _draw_parallax_bg() -> void:
 		_bg_canvas.draw_rect(Rect2(0.0, band_y, vp.x, 34.0), Color(haze_c.r, haze_c.g, haze_c.b, band_a))
 
 
+func _draw_hp_bar() -> void:
+	if _hp_bar_ctrl == null:
+		return
+	var sz: Vector2 = _hp_bar_ctrl.size
+	if sz.x < 20.0:
+		sz = Vector2(276.0, 22.0)
+	var bar_h: float = 20.0
+	var by: float = (sz.y - bar_h) * 0.5
+	var rect := Rect2(0.0, by, sz.x, bar_h)
+	var max_f: float = maxf(1.0, float(_hp_max_disp))
+	var hp_ratio: float = clampf(float(_hp_cur_disp) / max_f, 0.0, 1.0)
+	var trail_ratio: float = clampf(_hp_trail_val / max_f, hp_ratio, 1.0)
+	var low_hp: bool = hp_ratio < 0.30
+	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 10.0) if low_hp else 0.0
+
+	# 深底槽 + 外框阴影
+	_hp_bar_ctrl.draw_rect(Rect2(1.0, by + 2.0, sz.x, bar_h), Color(0.0, 0.0, 0.0, 0.42))
+	_hp_bar_ctrl.draw_rect(rect, Color(0.024, 0.058, 0.056, 0.96))
+	# 延迟 0.35s 追落的白色缓冲残血条
+	if trail_ratio > hp_ratio + 0.002:
+		_hp_bar_ctrl.draw_rect(Rect2(2.0, by + 2.0, maxf(0.0, (sz.x - 4.0) * trail_ratio), bar_h - 4.0), Color(0.98, 0.99, 0.98, 0.88))
+	# 翡翠 / 金绿主血条（低血量平滑微红脉冲）
+	var fill_w: float = maxf(0.0, (sz.x - 4.0) * hp_ratio)
+	if fill_w > 1.0:
+		var segs: int = 12
+		var sw: float = fill_w / float(segs)
+		for i in segs:
+			var t: float = float(i) / float(maxi(1, segs - 1))
+			var col_a := Color(0.18, 0.72, 0.56)
+			var col_b := Color(0.54, 0.92, 0.62)
+			var c: Color = col_a.lerp(col_b, t)
+			if low_hp:
+				c = c.lerp(Color(0.98, 0.34, 0.42), 0.55 + pulse * 0.35)
+			elif hp_ratio < 0.55:
+				c = c.lerp(GateArt.GOLD, 0.42)
+			_hp_bar_ctrl.draw_rect(Rect2(2.0 + float(i) * sw, by + 2.0, sw + 0.6, bar_h - 4.0), c)
+		# 顶部玉石高光边
+		_hp_bar_ctrl.draw_rect(Rect2(2.0, by + 2.0, fill_w, 4.0), Color(1.0, 1.0, 1.0, 0.30))
+		# 锋端金亮切线
+		_hp_bar_ctrl.draw_rect(Rect2(2.0 + fill_w - 2.0, by + 2.0, 2.0, bar_h - 4.0), Color(1.0, 0.98, 0.88, 0.72))
+	# 玉石边框
+	var border_c: Color = Color(0.98, 0.42, 0.50, 0.75 + pulse * 0.25) if low_hp else Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.72)
+	_hp_bar_ctrl.draw_rect(rect, border_c, false, 1.8)
+	# 中央轻度刻度暗纹
+	for k in [0.25, 0.50, 0.75]:
+		var tx: float = sz.x * float(k)
+		_hp_bar_ctrl.draw_line(Vector2(tx, by + 2.0), Vector2(tx, by + 6.0), Color(0.02, 0.06, 0.06, 0.52), 1.2)
+
+
+func _draw_portal_guide() -> void:
+	if _portal_guide_lbl == null:
+		return
+	var sz: Vector2 = _portal_guide_lbl.size
+	var bob: float = sin(_elapsed * 6.5) * 6.0
+	var rect := Rect2(bob, 4.0, sz.x - 10.0, 40.0)
+	_portal_guide_lbl.draw_rect(rect, Color(0.048, 0.118, 0.110, 0.92))
+	_portal_guide_lbl.draw_rect(rect, GateArt.GOLD, false, 2.0)
+	var font_obj: Font = UIKit.font()
+	var txt: String = "灵门已开 →"
+	var ts: Vector2 = font_obj.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	_portal_guide_lbl.draw_string(font_obj, Vector2(bob + (rect.size.x - ts.x) * 0.5, 31.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GateArt.GOLD)
+
+
 func _draw_level() -> void:
 	var pal: Dictionary = _level_data.get("palette", {}) as Dictionary
 	var acc: Color = pal.get("accent", GateArt.CYAN) as Color
 	var g_y: float = float(_level_data.get("ground_y", 540.0))
+
+	# 背景装饰（石灯笼、青苔残石、竹桩、齿轮柱、灵玉火盆）
+	var props: Array = _level_data.get("props", []) as Array
+	for pr_v in props:
+		GateArt.draw_prop(_level_canvas, pr_v as Dictionary, biome_idx, _elapsed)
+
+	# 实体化多层国风主地面与高台断面
 	var solids: Array = _level_data.get("solid_rects", []) as Array
 	for s_v in solids:
 		var sd: Dictionary = s_v as Dictionary
@@ -1328,37 +1648,26 @@ func _draw_level() -> void:
 		if style == "wall":
 			_level_canvas.draw_rect(r, GateArt.INK_DARK)
 			continue
-		# 实体化厚岩土/青石断层纹理与深色渐变
-		var top_col: Color = Color(0.10, 0.16, 0.14) if biome_idx == 0 else (Color(0.10, 0.16, 0.22) if biome_idx == 1 else Color(0.12, 0.14, 0.18))
-		var deep_col: Color = Color(0.035, 0.055, 0.055)
-		_level_canvas.draw_rect(r, deep_col)
-		_level_canvas.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, minf(56.0, r.size.y)), top_col)
-		_level_canvas.draw_rect(Rect2(r.position.x, r.position.y + 56.0, r.size.x, minf(68.0, maxf(0.0, r.size.y - 56.0))), top_col.darkened(0.36))
-		# 青石砖接缝纹理
-		var bx: float = maxf(0.0, r.position.x)
-		while bx < r.end.x:
-			_level_canvas.draw_rect(Rect2(bx + 2.0, r.position.y + 14.0, 74.0, 26.0), top_col.lightened(0.06), false, 1.4)
-			_level_canvas.draw_rect(Rect2(bx + 36.0, r.position.y + 42.0, 74.0, 28.0), top_col.darkened(0.18), false, 1.4)
-			bx += 84.0
-		# 顶层草皮 / 青石镶边
-		var rim_c: Color = Color(0.24, 0.56, 0.42) if biome_idx == 0 else (Color(0.46, 0.72, 0.88) if biome_idx == 1 else Color(0.56, 0.52, 0.36))
-		_level_canvas.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 12.0), rim_c)
-		_level_canvas.draw_line(r.position, r.position + Vector2(r.size.x, 0.0), acc.lightened(0.12), 2.5)
-		# 垂挂藤蔓（青林）或冰挂（玄冰）
-		if style == "ground":
-			var vx: float = 140.0
-			while vx < r.end.x:
-				var vlen: float = 24.0 + fmod(vx * 0.13, 28.0)
-				var vcol: Color = Color(0.20, 0.44, 0.32, 0.78) if biome_idx == 0 else (Color(0.62, 0.86, 1.0, 0.65) if biome_idx == 1 else Color(0.76, 0.66, 0.42, 0.45))
-				_level_canvas.draw_line(Vector2(vx, r.position.y + 10.0), Vector2(vx + sin(vx * 0.1) * 4.0, r.position.y + vlen), vcol, 3.0, true)
-				vx += 130.0
+		GateArt.draw_ground_section(_level_canvas, r, biome_idx, acc, _elapsed, style == "rock")
 
-	# 实体化古风木纹 / 青玉踏板（带下投影与榫头镶边）
+	# 相邻高低差石阶过渡
+	var stairs: Array = _level_data.get("stairs", []) as Array
+	for st_v in stairs:
+		var st_d: Dictionary = st_v as Dictionary
+		GateArt.draw_stair_transition(
+			_level_canvas,
+			float(st_d["base_x"]),
+			float(st_d["top_y"]),
+			float(st_d["bottom_y"]),
+			bool(st_d["dir_right"]),
+			biome_idx
+		)
+
+	# 国风栈道木桥 / 镂空雕栏石檐 / 悬浮灵玉踏板
 	var oneways: Array = _level_data.get("oneway_rects", []) as Array
 	for o_v in oneways:
 		var od: Dictionary = o_v as Dictionary
-		var r: Rect2 = od["rect"] as Rect2
-		_draw_solid_platform(r, biome_idx, acc)
+		GateArt.draw_platform_styled(_level_canvas, od["rect"] as Rect2, biome_idx, acc, _elapsed)
 
 	var mps: Array = _level_data.get("moving_plats", []) as Array
 	for mp_v in mps:
@@ -1366,38 +1675,17 @@ func _draw_level() -> void:
 		var body: AnimatableBody2D = mp["body"] as AnimatableBody2D
 		var sz: Vector2 = mp["size"] as Vector2
 		if is_instance_valid(body):
-			_draw_solid_platform(Rect2(body.position - sz * 0.5, sz), 2, GateArt.GOLD)
+			GateArt.draw_platform_styled(_level_canvas, Rect2(body.position - sz * 0.5, sz), 2, GateArt.GOLD, _elapsed)
 
-	# 实体冷光金属尖刺机关（底部暗红警示光晕 + 双面高光铁刺）
+	# 青铜/暗玉底座金属尖刺机关
 	var hz: Array = _level_data.get("hazards", []) as Array
 	for h_v in hz:
 		var h: Dictionary = h_v as Dictionary
-		var r: Rect2 = h["rect"] as Rect2
-		var is_ice: bool = String(h["kind"]) == "ice_spike"
-		_level_canvas.draw_rect(Rect2(r.position.x - 4.0, r.end.y - 8.0, r.size.x + 8.0, 12.0), Color(0.85, 0.18, 0.24, 0.26))
-		_level_canvas.draw_rect(Rect2(r.position.x, r.end.y - 7.0, r.size.x, 7.0), Color(0.16, 0.18, 0.22))
-		var cnt: int = maxi(1, int(r.size.x / 24.0))
-		for k in cnt:
-			var x0: float = r.position.x + float(k) * 24.0
-			var tip := Vector2(x0 + 12.0, r.position.y - 2.0)
-			var bl := Vector2(x0 + 2.0, r.end.y - 5.0)
-			var mid_b := Vector2(x0 + 12.0, r.end.y - 5.0)
-			var br := Vector2(x0 + 22.0, r.end.y - 5.0)
-			var left_c: Color = Color(0.74, 0.92, 1.0) if is_ice else Color(0.78, 0.84, 0.90)
-			var right_c: Color = Color(0.32, 0.54, 0.70) if is_ice else Color(0.28, 0.34, 0.40)
-			_level_canvas.draw_colored_polygon(PackedVector2Array([bl, tip, mid_b]), left_c)
-			_level_canvas.draw_colored_polygon(PackedVector2Array([mid_b, tip, br]), right_c)
-			_level_canvas.draw_polyline(PackedVector2Array([bl, tip, br]), Color(0.05, 0.08, 0.10), 1.6, true)
+		GateArt.draw_spikes_styled(_level_canvas, h["rect"] as Rect2, String(h["kind"]) == "ice_spike", _elapsed)
 
-	# 终点牌坊灵门
+	# 旋转青金灵纹石阙传送门
 	var px: float = float(_level_data.get("portal_x", 2200.0))
-	_level_canvas.draw_rect(Rect2(px - 52.0, g_y - 128.0, 12.0, 128.0), Color(0.14, 0.16, 0.16))
-	_level_canvas.draw_rect(Rect2(px + 40.0, g_y - 128.0, 12.0, 128.0), Color(0.14, 0.16, 0.16))
-	_level_canvas.draw_rect(Rect2(px - 66.0, g_y - 138.0, 132.0, 16.0), Color(0.18, 0.24, 0.22))
-	var pcol: Color = GateArt.GOLD if portal_open else Color(0.45, 0.58, 0.58, 0.36)
-	_level_canvas.draw_arc(Vector2(px, g_y - 68.0), 42.0 + (sin(_elapsed * 6.0) * 3.0 if portal_open else 0.0), 0.0, TAU, 28, pcol, 4.0 if portal_open else 2.0, true)
-	if portal_open:
-		_level_canvas.draw_circle(Vector2(px, g_y - 68.0), 30.0, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.28))
+	GateArt.draw_portal_styled(_level_canvas, px, g_y, portal_open, _elapsed)
 
 	# 拾取物
 	var pks: Array = _level_data.get("pickups", []) as Array
@@ -1409,30 +1697,14 @@ func _draw_level() -> void:
 		var bob: float = sin(_elapsed * 4.5 + p.x * 0.02) * 4.0
 		var kind: String = String(pk["kind"])
 		if kind == "coin":
-			_level_canvas.draw_circle(p + Vector2(0, bob), 11.0, GateArt.GOLD)
-			_level_canvas.draw_arc(p + Vector2(0, bob), 11.0, 0.0, TAU, 16, GateArt.PAPER_WHITE, 1.8, true)
+			_level_canvas.draw_circle(p + Vector2(0, bob), 13.0, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.24))
+			_level_canvas.draw_circle(p + Vector2(0, bob), 10.0, GateArt.GOLD)
+			_level_canvas.draw_arc(p + Vector2(0, bob), 10.0, 0.0, TAU, 16, GateArt.PAPER_WHITE, 1.8, true)
 		elif kind == "fruit":
-			_level_canvas.draw_circle(p + Vector2(0, bob), 13.0, GateArt.CYAN)
+			_level_canvas.draw_circle(p + Vector2(0, bob), 19.0, Color(0.32, 0.94, 0.62, 0.28))
+			_level_canvas.draw_circle(p + Vector2(0, bob), 13.0, Color(0.32, 0.92, 0.60))
 			_level_canvas.draw_circle(p + Vector2(-3, bob - 3), 4.5, GateArt.PAPER_WHITE)
-
-
-func _draw_solid_platform(r: Rect2, style_biome: int, acc: Color) -> void:
-	# 下投影
-	_level_canvas.draw_rect(Rect2(r.position.x + 6.0, r.position.y + 8.0, r.size.x, r.size.y), Color(0, 0, 0, 0.34))
-	# 实体板身
-	var body_c: Color = Color(0.24, 0.17, 0.12) if style_biome == 0 else (Color(0.20, 0.36, 0.44) if style_biome == 1 else Color(0.16, 0.28, 0.25))
-	_level_canvas.draw_rect(r, body_c)
-	# 木纹 / 青玉条纹
-	var sx: float = r.position.x + 18.0
-	while sx < r.end.x - 16.0:
-		_level_canvas.draw_line(Vector2(sx, r.position.y + 6.0), Vector2(sx, r.end.y - 4.0), body_c.darkened(0.28), 1.6)
-		sx += 36.0
-	# 顶部镶边与底部厚度暗线
-	_level_canvas.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 5.0), acc.lerp(body_c, 0.35))
-	_level_canvas.draw_rect(r, Color(0.04, 0.07, 0.07), false, 1.8)
-	# 两端雕饰榫头
-	_level_canvas.draw_rect(Rect2(r.position.x - 4.0, r.position.y - 1.0, 10.0, r.size.y + 2.0), body_c.lightened(0.12))
-	_level_canvas.draw_rect(Rect2(r.end.x - 6.0, r.position.y - 1.0, 10.0, r.size.y + 2.0), body_c.lightened(0.12))
+			_level_canvas.draw_line(p + Vector2(0, bob - 13.0), p + Vector2(4.0, bob - 19.0), Color(0.46, 0.86, 0.42), 2.4, true)
 
 
 func _draw_fx_and_items() -> void:
@@ -1440,6 +1712,18 @@ func _draw_fx_and_items() -> void:
 		var fc: Dictionary = fc_v as Dictionary
 		var ratio: float = 1.0 - clampf(float(fc["t"]) / maxf(0.01, float(fc["dur"])), 0.0, 1.0)
 		_fx_canvas.draw_circle(fc["pos"] as Vector2, 74.0, Color(GateArt.ICE_BLUE.r, GateArt.ICE_BLUE.g, GateArt.ICE_BLUE.b, ratio * 0.28))
+	# 可自动吸附的回血灵珠（+15）与精英大回血灵果（+45）
+	for orb_v in _heal_orbs:
+		var orb: Dictionary = orb_v as Dictionary
+		var op: Vector2 = orb["pos"] as Vector2
+		var is_big: bool = bool(orb["big"])
+		var pulse: float = 0.5 + 0.5 * sin(float(orb["t"]) * 8.0)
+		var r: float = 16.0 if is_big else 10.0
+		var col: Color = Color(0.34, 0.96, 0.64)
+		_fx_canvas.draw_circle(op, r + 6.0 + pulse * 4.0, Color(col.r, col.g, col.b, 0.28))
+		_fx_canvas.draw_circle(op, r, GateArt.GOLD if is_big else col)
+		_fx_canvas.draw_arc(op, r, 0.0, TAU, 18, GateArt.PAPER_WHITE, 2.0, true)
+		_fx_canvas.draw_circle(op + Vector2(-r * 0.25, -r * 0.28), r * 0.32, GateArt.PAPER_WHITE)
 	for pr_v in _projectiles:
 		var pr: Dictionary = pr_v as Dictionary
 		var p: Vector2 = pr["pos"] as Vector2
@@ -1461,6 +1745,13 @@ func _draw_fx_and_items() -> void:
 			var d_val: float = float(fx["val"])
 			var dir_i: int = 1 if d_val >= 0.0 else -1
 			GateArt.draw_slash_arc(_fx_canvas, pos, 56.0 * maxf(0.85, absf(d_val)), dir_i, col, alpha)
+		elif kind == "spark":
+			var sc_sp: float = float(fx["val"])
+			for j in 4:
+				var a: float = float(j) * (PI * 0.5) + 0.4
+				var d0: Vector2 = Vector2(cos(a), sin(a)) * (6.0 + p_ratio * 10.0) * sc_sp
+				var d1: Vector2 = Vector2(cos(a), sin(a)) * (18.0 + p_ratio * 22.0) * sc_sp
+				_fx_canvas.draw_line(pos + d0, pos + d1, Color(col.r, col.g, col.b, alpha), 2.4 * alpha + 0.8, true)
 		elif kind == "bolt":
 			_fx_canvas.draw_line(pos + Vector2(-8, -160), pos + Vector2(6, -60), Color(col.r, col.g, col.b, alpha), 5.0, true)
 			_fx_canvas.draw_line(pos + Vector2(6, -60), pos + Vector2(0, 20), Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, alpha), 3.0, true)
@@ -1469,6 +1760,18 @@ func _draw_fx_and_items() -> void:
 			for j in 3:
 				var dx: float = (float(j) - 1.0) * 14.0 * sc + p_ratio * (float(j) - 1.0) * 18.0
 				_fx_canvas.draw_circle(pos + Vector2(dx, -p_ratio * 10.0), (8.0 + float(j % 2) * 3.0) * sc * (1.0 - p_ratio * 0.45), Color(0.76, 0.86, 0.82, alpha * 0.46))
+	# 分层清晰伤害/回血/灵反飘字
+	var font_obj: Font = UIKit.font()
+	for ft_v in _float_texts:
+		var ft: Dictionary = ft_v as Dictionary
+		var pr: float = clampf(float(ft["t"]) / maxf(0.01, float(ft["dur"])), 0.0, 1.0)
+		var fa: float = clampf((1.0 - pr) * 1.4, 0.0, 1.0)
+		var fp: Vector2 = ft["pos"] as Vector2
+		var fcol: Color = ft["color"] as Color
+		var fsz: int = int(ft["size"])
+		var txt: String = String(ft["text"])
+		_fx_canvas.draw_string(font_obj, fp + Vector2(1.5, 1.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(0.02, 0.04, 0.04, fa * 0.85))
+		_fx_canvas.draw_string(font_obj, fp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(fcol.r, fcol.g, fcol.b, fa))
 
 
 func _draw_weather() -> void:

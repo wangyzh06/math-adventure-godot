@@ -229,15 +229,25 @@ func _draw() -> void:
 				var tail := pf.lerp(pt, maxf(0.0, p * 1.25 - 0.35))
 				var dir := (pt - pf).normalized()
 				var side := dir.orthogonal() * float(e.get("scale", 8.0))
-				var diamond := PackedVector2Array([
-					head + dir * side.x * 1.6,
-					head + side,
-					head - dir * side.x * 0.8,
-					head - side,
-				])
-				draw_colored_polygon(diamond, Color(col.r, col.g, col.b, 0.95))
-				draw_line(tail, head, Color(col.r, col.g, col.b, 0.55), float(e.get("scale", 8.0)) * 1.4, true)
-				draw_line(tail, head, Color(1, 1, 1, 0.65), float(e.get("scale", 8.0)) * 0.5, true)
+				if str(e.get("kind", "blade")) == "orb":
+					var r_orb := float(e.get("scale", 12.0)) * (0.9 + 0.25 * sin(p * 18.0))
+					var wave := dir.orthogonal() * sin(p * 12.0) * 18.0
+					var ohead := head + wave
+					var otail := tail + wave * 0.4
+					draw_line(otail, ohead, Color(col.r, col.g, col.b, 0.50 * (1.0 - p * 0.35)), r_orb * 1.05, true)
+					draw_circle(ohead, r_orb * 1.25, Color(col.r, col.g, col.b, 0.42))
+					draw_circle(ohead, r_orb * 0.85, Color(col.r, col.g, col.b, 0.95))
+					draw_circle(ohead, r_orb * 0.42, Color(1, 1, 1, 0.95))
+				else:
+					var diamond := PackedVector2Array([
+						head + dir * side.x * 1.6,
+						head + side,
+						head - dir * side.x * 0.8,
+						head - side,
+					])
+					draw_colored_polygon(diamond, Color(col.r, col.g, col.b, 0.95))
+					draw_line(tail, head, Color(col.r, col.g, col.b, 0.55), float(e.get("scale", 8.0)) * 1.4, true)
+					draw_line(tail, head, Color(1, 1, 1, 0.65), float(e.get("scale", 8.0)) * 0.5, true)
 
 
 func burst(pos: Vector2, color: Color, count: int = 28, speed: float = 420.0, size: float = 1.0) -> void:

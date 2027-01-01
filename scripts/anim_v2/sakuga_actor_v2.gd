@@ -38,7 +38,9 @@ var flip_h := false
 var loop_state := true
 var debug_draw := false
 
+var _nodes_built := false
 var _ready_ok := false
+var _manual_frame := false
 var _elapsed := 0.0
 var _state_t := 0.0
 var _frame_idx := 0
@@ -75,15 +77,35 @@ static func is_available(hero_key: String) -> bool:
 
 
 func setup(hero_profile: CharacterAnimProfile, start_state: String = "run", is_ui: bool = false) -> void:
+	if hero_profile == null:
+		return
+	var same_hero := (profile != null and profile.hero_id == hero_profile.hero_id and _ready_ok)
 	profile = hero_profile
 	fallback_state = profile.default_ui_state if is_ui else profile.default_battle_state
-	if _ready_ok:
-		_load_assets()
+	if _nodes_built:
+		if _sprite != null:
+			_sprite.offset = Vector2(-256.0, -profile.foot_origin_y)
+		if not same_hero:
+			reset_pools()
+			_load_assets()
 		if _rim_mat != null:
 			_rim_mat.set_shader_parameter("u_rim_color", profile.accent2)
+		_ready_ok = not _kf_tex.is_empty()
 		play_state(start_state, true, true)
+		_apply_current_frame(true)
 	else:
 		current_state = LEGACY_MAP.get(start_state, fallback_state)
+
+
+func reset_pools() -> void:
+	for g in _afterimage_pool:
+		if is_instance_valid(g):
+			g.visible = false
+			g.set_meta("life", 0.0)
+	for vs in _vfx_pool:
+		if is_instance_valid(vs):
+			vs.visible = false
+			vs.set_meta("life", 0.0)
 
 
 func _ready() -> void:
@@ -141,10 +163,12 @@ func _ready() -> void:
 		vfx_root.add_child(vs)
 		_vfx_pool.append(vs)
 
+	_nodes_built = true
 	if profile != null:
 		_load_assets()
-		_ready_ok = true
+		_ready_ok = not _kf_tex.is_empty()
 		play_state(current_state, loop_state, true)
+		_apply_current_frame(true)
 
 
 func _load_assets() -> void:
@@ -205,6 +229,7 @@ func play_state(raw_state, is_loop: bool = true, force: bool = false) -> bool:
 		action_finished.emit(prev, true)
 	current_state = target
 	loop_state = is_loop
+	_manual_frame = false
 	_state_t = 0.0
 	_frame_idx = 0
 	_cancel_open = false
@@ -217,13 +242,39 @@ func play_state(raw_state, is_loop: bool = true, force: bool = false) -> bool:
 		_squash = Vector2(1.15, 0.87)
 	elif current_state == &"hurt":
 		_squash = Vector2(0.87, 1.15)
+	if _ready_ok:
+		_apply_current_frame(true)
 	return true
 
 
 func set_pose_frame(raw_state: String, frame_idx: int) -> void:
+	if profile == null:
+		return
 	var target: StringName = LEGACY_MAP.get(raw_state, fallback_state)
-	play_state(target, false, true)
-	_frame_idx = maxi(0, frame_idx)
+	if not profile.timelines.has(target):
+		target = fallback_state
+	var keys: Array = profile.timelines.get(target, [])
+	if keys.is_empty():
+		return
+	var prev := current_state
+	current_state = target
+	loop_state = false
+	_manual_frame = true
+	_frame_idx = clampi(frame_idx, 0, keys.size() - 1)
+	var acc := 0.0
+	for i in _frame_idx:
+		acc += float(keys[i]["dur"])
+	_state_t = acc
+	_cancel_open = true
+	_action_uid += 1
+	_emitted_hits.clear()
+	_emitted_vfx.clear()
+	if prev != current_state:
+		state_changed.emit(prev, current_state)
+	_last_event = "pose %s#%d" % [String(current_state), _frame_idx]
+	_squash = Vector2(1.14, 0.89)
+	if _ready_ok:
+		_apply_current_frame(true)
 
 
 func _process(delta: float) -> void:
@@ -268,7 +319,8 @@ func _process(delta: float) -> void:
 		return
 
 	_elapsed += delta
-	_state_t += delta
+	if not _manual_frame:
+		_state_t += delta
 	_squash = _squash.lerp(_target_squash, minf(1.0, delta * 14.0))
 
 	if _buffered_ttl > 0.0:
@@ -276,28 +328,41 @@ func _process(delta: float) -> void:
 		if _buffered_ttl <= 0.0:
 			_buffered_state = &""
 
+	_apply_current_frame(false, delta)
+
+	if debug_draw:
+		queue_redraw()
+
+
+func _apply_current_frame(instant: bool = false, delta: float = 0.016) -> void:
+	if profile == null or _sprite == null or _body_root == null:
+		return
 	var keys: Array = profile.timelines.get(current_state, [])
 	if keys.is_empty():
 		return
 	var total := 0.0
 	for k in keys:
 		total += float(k["dur"])
-	var t_use := fmod(_state_t, total) if (loop_state and total > 0.0) else minf(_state_t, total)
-	var acc := 0.0
-	var idx := keys.size() - 1
-	for i in keys.size():
-		acc += float(keys[i]["dur"])
-		if t_use < acc:
-			idx = i
-			break
+	var idx := clampi(_frame_idx, 0, keys.size() - 1)
+	if not _manual_frame:
+		var t_use := fmod(_state_t, total) if (loop_state and total > 0.0) else minf(_state_t, total)
+		var acc := 0.0
+		idx = keys.size() - 1
+		for i in keys.size():
+			acc += float(keys[i]["dur"])
+			if t_use < acc:
+				idx = i
+				break
 	var entry: Dictionary = keys[idx]
-	var changed := (idx != _frame_idx)
+	var changed := (idx != _frame_idx) or instant
 	_frame_idx = idx
-	_cancel_open = bool(entry.get("cancel", false))
+	_cancel_open = _manual_frame or bool(entry.get("cancel", false))
 
 	var kf_key := str(entry.get("kf", ""))
 	if _kf_tex.has(kf_key):
 		_sprite.texture = _kf_tex[kf_key]
+	elif _sprite.texture == null and not _kf_tex.is_empty():
+		_sprite.texture = _kf_tex.values()[0]
 
 	_target_squash = entry.get("sq", Vector2.ONE)
 	var dir_s := -1.0 if flip_h else 1.0
@@ -305,31 +370,48 @@ func _process(delta: float) -> void:
 	var dy := float(entry.get("dy", 0.0))
 	var rot := float(entry.get("rot", 0.0)) * dir_s
 	if bool(entry.get("breathe", false)):
-		var br := sin(_elapsed * 2.5)
-		dy += br * 4.0
-		_target_squash = Vector2(1.0 + br * 0.015, 1.0 - br * 0.018)
+		var br := sin(_elapsed * 2.6)
+		dy += br * 4.5
+		rot += sin(_elapsed * 1.4) * 1.2 * dir_s
+		_target_squash = Vector2(1.0 + br * 0.018, 1.0 - br * 0.020)
+	if bool(entry.get("float_bob", false)):
+		var fb := sin(_elapsed * 2.2)
+		dy += fb * 9.0
+		rot += cos(_elapsed * 1.6) * 2.0 * dir_s
+	if bool(entry.get("sway", false)):
+		dx += sin(_elapsed * 3.0) * 5.0 * dir_s
+		rot += sin(_elapsed * 3.0) * 3.2 * dir_s
 	if bool(entry.get("run_bob", false)):
 		var ph := _elapsed * 16.0
-		dy -= absf(sin(ph)) * 11.0
-		rot += sin(ph * 0.5) * 2.5
-		_target_squash = Vector2(1.04 + 0.04 * sin(ph * 2.0), 0.96 - 0.04 * sin(ph * 2.0))
+		dy -= absf(sin(ph)) * 12.0
+		rot += sin(ph * 0.5) * 2.8 * dir_s
+		_target_squash = Vector2(1.045 + 0.042 * sin(ph * 2.0), 0.955 - 0.042 * sin(ph * 2.0))
+	if bool(entry.get("tremble", false)):
+		dx += sin(_elapsed * 52.0) * 3.2
+		dy += cos(_elapsed * 43.0) * 1.8
 
-	_body_root.position = _body_root.position.lerp(Vector2(dx, dy), minf(1.0, delta * 24.0))
+	if instant:
+		_squash = _target_squash
+		_body_root.position = Vector2(dx, dy)
+		_body_root.rotation_degrees = rot
+	else:
+		_body_root.position = _body_root.position.lerp(Vector2(dx, dy), minf(1.0, delta * 24.0))
+		_body_root.rotation_degrees = lerpf(_body_root.rotation_degrees, rot, minf(1.0, delta * 22.0))
 	_body_root.scale = Vector2(dir_s * _squash.x, _squash.y)
-	_body_root.rotation_degrees = lerpf(_body_root.rotation_degrees, rot, minf(1.0, delta * 22.0))
 
 	var lift := maxf(0.0, -dy)
 	var sh_sc := maxf(0.42, 1.0 - lift / 140.0)
 	_shadow.scale = Vector2(sh_sc, sh_sc)
 	_shadow.modulate.a = 0.44 * sh_sc
 
-	if (changed and bool(entry.get("ghost", false))) or ((current_state == &"dash" or bool(entry.get("ghost", false))) and _afterimage_timer > 0.06):
-		_afterimage_timer = 0.0
-		if _sprite.texture != null:
-			_spawn_afterimage(_sprite.texture)
-	_afterimage_timer += delta
+	if not instant:
+		if (changed and bool(entry.get("ghost", false))) or ((current_state == &"dash" or bool(entry.get("ghost", false))) and _afterimage_timer > 0.06):
+			_afterimage_timer = 0.0
+			if _sprite.texture != null:
+				_spawn_afterimage(_sprite.texture)
+		_afterimage_timer += delta
 
-	if entry.has("hit"):
+	if entry.has("hit") and not instant:
 		var hidx := int(entry["hit"])
 		var eid := "%d:%s:%d" % [_action_uid, String(current_state), hidx]
 		if not _emitted_hits.has(eid):
@@ -340,27 +422,27 @@ func _process(delta: float) -> void:
 			hit_frame.emit(current_state, hidx, float(entry.get("weight", 1.0)), bool(entry.get("fin", false)))
 			_last_event = "HIT %s#%d" % [String(current_state), hidx]
 
-	if entry.has("vfx"):
+	if entry.has("vfx") and not instant:
 		var vid := "%d:%s:vfx:%d" % [_action_uid, String(current_state), idx]
 		if not _emitted_vfx.has(vid):
 			_emitted_vfx[vid] = true
-			spawn_vfx(str(entry["vfx"]), entry.get("vpos", Vector2(140, -155)), float(entry.get("vs0", 0.32)), float(entry.get("vs1", 1.08)), 0.30, float(entry.get("vfx_rot", 0.0)))
+			spawn_vfx(str(entry["vfx"]), entry.get("vpos", Vector2(140, -155)), float(entry.get("vs0", 0.32)), float(entry.get("vs1", 1.08)), float(entry.get("vdur", 0.30)), float(entry.get("vfx_rot", 0.0)))
 			if entry.has("vfx2"):
 				spawn_vfx(str(entry["vfx2"]), entry.get("vpos2", Vector2(150, -155)), 0.28, 1.02, 0.36, -0.7)
+			if entry.has("vfx3"):
+				spawn_vfx(str(entry["vfx3"]), entry.get("vpos3", Vector2(110, -165)), 0.24, 0.96, 0.34, 0.9)
 
-	if _cancel_open and _buffered_state != &"":
-		var nxt := _buffered_state
-		_buffered_state = &""
-		_buffered_ttl = 0.0
-		play_state(nxt, false, true)
-		return
-	if not loop_state and _state_t >= total:
-		var fin := current_state
-		action_finished.emit(fin, false)
-		play_state(fallback_state, true, true)
-
-	if debug_draw:
-		queue_redraw()
+	if not _manual_frame and not instant:
+		if _cancel_open and _buffered_state != &"":
+			var nxt := _buffered_state
+			_buffered_state = &""
+			_buffered_ttl = 0.0
+			play_state(nxt, false, true)
+			return
+		if not loop_state and _state_t >= total:
+			var fin := current_state
+			action_finished.emit(fin, false)
+			play_state(fallback_state, true, true)
 
 
 func _spawn_afterimage(tex: Texture2D) -> void:

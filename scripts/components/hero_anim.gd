@@ -115,6 +115,7 @@ func setup_hero(key: String, start_state: String = "run", showcase: bool = false
 	_register_pose("victory", str(meta.get("victory", meta.get("happy", meta.get("idle", "")))), 1)
 	if use_v2_rig and key == "xiaohei_human" and CharacterRigV2.is_available():
 		if _sakuga_actor != null:
+			_sakuga_actor.reset_pools()
 			_sakuga_actor.visible = false
 		if _v2_rig == null:
 			_v2_rig = CharacterRigV2.new()
@@ -131,6 +132,7 @@ func setup_hero(key: String, start_state: String = "run", showcase: bool = false
 		var prof := CharacterAnimProfile.for_hero(key)
 		if prof != null:
 			if _v2_rig != null:
+				_v2_rig.reset_pools()
 				_v2_rig.visible = false
 			if _sakuga_actor == null:
 				_sakuga_actor = SakugaActorV2.new()
@@ -144,7 +146,7 @@ func setup_hero(key: String, start_state: String = "run", showcase: bool = false
 			_hide_v2_actors()
 	else:
 		_hide_v2_actors()
-	play_state(start_state, true)
+	play_state(start_state, true, -1.0, true)
 
 
 func _register_pose(pose: String, filename: String, frame_count: int) -> void:
@@ -156,8 +158,9 @@ func _register_pose(pose: String, filename: String, frame_count: int) -> void:
 		_pose_frames[pose] = maxi(1, frame_count)
 
 
-func play_state(new_state: String, is_loop: bool = true, fps_override: float = -1.0) -> void:
-	if not _poses.has(new_state):
+func play_state(new_state: String, is_loop: bool = true, fps_override: float = -1.0, force: bool = false) -> void:
+	var v2_active := _has_active_v2()
+	if not v2_active and not _poses.has(new_state):
 		if _poses.has("run"):
 			new_state = "run"
 		elif _poses.has("idle"):
@@ -165,8 +168,9 @@ func play_state(new_state: String, is_loop: bool = true, fps_override: float = -
 		else:
 			return
 	state = new_state
-	sheet = _poses[new_state]
-	frames = int(_pose_frames.get(new_state, 1))
+	if _poses.has(new_state):
+		sheet = _poses[new_state]
+		frames = int(_pose_frames.get(new_state, 1))
 	loop = is_loop
 	playing = true
 	frame = 0
@@ -198,10 +202,11 @@ func play_state(new_state: String, is_loop: bool = true, fps_override: float = -
 			_squash = Vector2(0.88, 1.16)
 		_:
 			_squash = Vector2(1.04, 0.96)
+	var do_force := force or new_state == "run" or new_state == "idle" or new_state == "dash" or new_state == "hurt" or new_state == "victory" or new_state == "guard"
 	if _v2_rig != null and _v2_rig.visible:
-		_v2_rig.play_state(new_state, is_loop, new_state == "run" or new_state == "dash" or new_state == "hurt" or new_state == "victory")
+		_v2_rig.play_state(new_state, is_loop, do_force)
 	elif _sakuga_actor != null and _sakuga_actor.visible:
-		_sakuga_actor.play_state(new_state, is_loop, new_state == "run" or new_state == "dash" or new_state == "hurt" or new_state == "victory")
+		_sakuga_actor.play_state(new_state, is_loop, do_force)
 	state_changed.emit(state)
 	queue_redraw()
 
@@ -239,8 +244,10 @@ func set_awakened(enabled: bool) -> void:
 
 func _hide_v2_actors() -> void:
 	if _v2_rig != null:
+		_v2_rig.reset_pools()
 		_v2_rig.visible = false
 	if _sakuga_actor != null:
+		_sakuga_actor.reset_pools()
 		_sakuga_actor.visible = false
 	if _rim_mat != null:
 		material = _rim_mat
@@ -308,45 +315,78 @@ func set_aura_strength(s: float) -> void:
 
 
 func play_flourish() -> void:
-	if _flourish_active or _poses.is_empty():
+	if _flourish_active or (_poses.is_empty() and not _has_active_v2()):
 		return
 	_flourish_active = true
 	_reel_t = 0.0
 	var meta: Dictionary = GameData.hero(hero_key)
 	AudioManager.play_voice(str(meta.get("voice", "xh")), "skill")
 	AudioManager.play_sfx("lock_on", 1.05, -2.0)
-	play_state("seal", false)
+	play_state("seal", false, -1.0, true)
 	flash_hit(accent2, 0.14)
-	await get_tree().create_timer(0.32).timeout
-	if not is_instance_valid(self):
-		return
-	AudioManager.play_sfx("whoosh", 1.12, -1.5)
-	play_state("combo", false, 6.2)
-	await get_tree().create_timer(0.68).timeout
-	if not is_instance_valid(self):
-		return
-	AudioManager.play_sfx("metal_ring", 1.08, -2.0)
-	play_state("callout", false)
-	flash_hit(Color(1, 1, 1), 0.12)
 	await get_tree().create_timer(0.36).timeout
 	if not is_instance_valid(self):
 		return
+	AudioManager.play_sfx("whoosh", 1.12, -1.5)
+	play_state("attack_01", false, -1.0, true)
+	await get_tree().create_timer(0.36).timeout
+	if not is_instance_valid(self):
+		return
+	AudioManager.play_sfx("metal_ring", 1.08, -2.0)
+	play_state("combo", false, 6.2, true)
+	flash_hit(Color(1, 1, 1), 0.12)
+	await get_tree().create_timer(0.52).timeout
+	if not is_instance_valid(self):
+		return
 	AudioManager.play_sfx("star_pop", 1.05, -3.0)
-	play_state("victory", false)
-	await get_tree().create_timer(0.55).timeout
+	play_state("victory", false, -1.0, true)
+	await get_tree().create_timer(0.60).timeout
 	if not is_instance_valid(self):
 		return
 	_flourish_active = false
-	play_state("run", true)
+	play_state("run", true, -1.0, true)
 
 
 func _process(delta: float) -> void:
-	if _has_active_v2():
+	var v2_active := _has_active_v2()
+	if v2_active:
 		_sync_v2_transform()
-		return
 	if HitstopController.is_frozen():
 		return
 	_t += delta
+
+	# UI 主菜单/殿堂自动多动作巡演（覆盖全部 V2 角色与旧版角色）
+	if auto_reel and not _flourish_active:
+		_reel_t += delta
+		if _reel_t >= 2.8:
+			_reel_t = 0.0
+			_reel_idx = (_reel_idx + 1) % 6
+			match _reel_idx:
+				0:
+					play_state("run", true, 12.0, true)
+				1:
+					play_state("attack_01", true, 6.0, true)
+				2:
+					play_state("combo", true, 5.2, true)
+				3:
+					play_state("seal", true, 2.2, true)
+				4:
+					play_state("guard", true, 8.0, true)
+				5:
+					play_state("victory", true, 8.0, true)
+
+	if show_fx and (state == "run" or state == "dash" or state == "combo" or state == "attack_01" or state == "attack_02"):
+		var mult := 2.0 if state == "dash" else (1.5 if (state == "combo" or state == "attack_02") else 1.0)
+		for w in _wind_lines:
+			w["x"] = float(w["x"]) - delta * float(w["speed"]) * mult
+			if float(w["x"]) < -float(w["len"]):
+				w["x"] = 1.08 + randf() * 0.25
+				w["y"] = randf_range(0.38, 0.94)
+
+	if v2_active:
+		queue_redraw()
+		return
+
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - delta)
 		if _rim_mat != null:
@@ -374,37 +414,39 @@ func _process(delta: float) -> void:
 		if float(s["t"]) < float(s["dur"]):
 			keep_smear.append(s)
 	_smear_trail = keep_smear
-
-	# UI 主菜单/殿堂自动多动作巡演（让界面像动画电影片头一样鲜活）
-	if auto_reel and not _flourish_active:
-		_reel_t += delta
-		if _reel_t >= 3.2:
-			_reel_t = 0.0
-			_reel_idx = (_reel_idx + 1) % 4
-			match _reel_idx:
-				0:
-					play_state("run", true, 12.0)
-				1:
-					play_state("combo", true, 5.2)
-				2:
-					play_state("skill", true, 2.2)
-				3:
-					play_state("victory", true)
-
-	if show_fx and (state == "run" or state == "dash" or state == "combo"):
-		var mult := 2.0 if state == "dash" else (1.5 if state == "combo" else 1.0)
-		for w in _wind_lines:
-			w["x"] = float(w["x"]) - delta * float(w["speed"]) * mult
-			if float(w["x"]) < -float(w["len"]):
-				w["x"] = 1.08 + randf() * 0.25
-				w["y"] = randf_range(0.38, 0.94)
 	queue_redraw()
 
 
 func _draw() -> void:
-	if _has_active_v2():
+	if size.x < 4.0 or size.y < 4.0:
 		return
-	if sheet == null or size.x < 4.0 or size.y < 4.0:
+	var foot_pos := Vector2(size.x * 0.5, size.y * 0.90)
+	if _has_active_v2():
+		if show_fx:
+			var vbase := Vector2(size.x * 0.72, size.y * 0.78)
+			var air_ratio := clampf(1.0 - absf(air_offset) / maxf(40.0, size.y * 0.45), 0.45, 1.0)
+			var sh_rx := vbase.x * 0.42 * air_ratio
+			var sh_ry := vbase.y * 0.068 * air_ratio
+			if aura_strength > 0.01:
+				draw_set_transform(foot_pos, 0.0, Vector2(1.0, sh_ry / maxf(1.0, sh_rx)))
+				var pulse := 0.88 + 0.15 * sin(_t * 4.4)
+				draw_arc(Vector2.ZERO, sh_rx * 1.18 * pulse, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, 0.34 * aura_strength * air_ratio), 2.8, true)
+				var spin_ang := _t * 2.6
+				draw_arc(Vector2.ZERO, sh_rx * 1.42, spin_ang, spin_ang + 1.7, 18, Color(accent.r, accent.g, accent.b, 0.52 * aura_strength * air_ratio), 2.8, true)
+				draw_arc(Vector2.ZERO, sh_rx * 1.42, spin_ang + PI, spin_ang + PI + 1.7, 18, Color(accent2.r, accent2.g, accent2.b, 0.52 * aura_strength * air_ratio), 2.8, true)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if state == "run" or state == "dash" or state == "combo" or state == "attack_01" or state == "attack_02":
+				var dir_sign := 1.0 if flip_h else -1.0
+				for w in _wind_lines:
+					var wx := size.x * float(w["x"])
+					var wy := size.y * float(w["y"])
+					var wl := size.x * float(w["len"]) * (1.45 if state == "dash" else 1.0)
+					var alpha := float(w["a"]) * (1.3 if state == "dash" else 0.86)
+					draw_line(Vector2(wx, wy), Vector2(wx - dir_sign * wl, wy), Color(accent2.r, accent2.g, accent2.b, clampf(alpha, 0.0, 0.72)), 2.5 if state == "dash" else 1.7, true)
+			_draw_orbit_props(foot_pos + Vector2(0, -vbase.y * 0.52 + air_offset), vbase, false)
+			_draw_orbit_props(foot_pos + Vector2(0, -vbase.y * 0.52 + air_offset), vbase, true)
+		return
+	if sheet == null:
 		return
 	var fw := float(sheet.get_width()) / float(maxi(1, frames))
 	var fh := float(sheet.get_height())
@@ -413,7 +455,6 @@ func _draw() -> void:
 
 	var base_sc := minf(size.x * 0.92 / fw, size.y * 0.86 / fh)
 	var base_size := Vector2(fw, fh) * base_sc
-	var foot_pos := Vector2(size.x * 0.5, size.y * 0.90)
 
 	# 1. 步频弹跳 + 呼吸弹性 + 前倾角度
 	var bob := 0.0

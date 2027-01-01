@@ -3,7 +3,12 @@ extends Control
 
 signal navigate(target: String, args: Dictionary)
 
-const KEYPAD := ["7", "8", "9", "÷", "退格", "4", "5", "6", "×", "(", "1", "2", "3", "−", ")", "0", ".", "%", ":", "+"]
+const KEYPAD := [
+	"7", "8", "9", "÷", "/", "退格",
+	"4", "5", "6", "×", "(", ")",
+	"1", "2", "3", "−", ":", "π",
+	"0", ".", "%", "+", "又", "=",
+]
 
 var main: Control
 var args: Dictionary = {}
@@ -36,6 +41,10 @@ var _t := 0.0
 var _hero_busy := false
 var _monster_busy := false
 var _monster_anim_t := 0.0
+var _monster_state := "idle"
+var _monster_enraged := false
+var _monster_skill_idx := 0
+var _monster_aura_timer := 0.0
 var _ult_playing := false
 var _hitstop_time := 0.0
 var _trauma := 0.0
@@ -144,23 +153,51 @@ func _play_intro() -> void:
 	_hero_actor.play_state("dash", true)
 	_hero_actor.position = Vector2(-_hero_actor_size.x * 1.15, _hero_home_pos().y)
 	_monster_sprite.modulate = Color(1, 1, 1, 0)
-	_monster_sprite.position = _monster_base_pos + Vector2(220, -40)
-	_monster_sprite.rotation = 0.16
 	_monster_glow.modulate.a = 0.0
+	var mglow: Color = monster_meta["glow"]
+	if monster_key == "fox":
+		_monster_sprite.position = _monster_base_pos + Vector2(90, -18)
+		_monster_sprite.scale = _monster_base_scale * 0.72
+		_monster_sprite.rotation = -0.10
+		_fx.portal(_monster_base_pos, mglow, 128.0, 0.56)
+		_fx.rune_circle(_monster_base_pos, mglow, 118.0, 0.54)
+	elif monster_key == "golem":
+		_monster_sprite.position = _monster_base_pos + Vector2(0, -240)
+		_monster_sprite.scale = _monster_base_scale * 1.10
+		_monster_sprite.rotation = 0.0
+	else:
+		_monster_sprite.position = _monster_base_pos + Vector2(260, -160)
+		_monster_sprite.scale = _monster_base_scale * 1.08
+		_monster_sprite.rotation = 0.22
 	AudioManager.play_sfx("whoosh", 1.0, 1.0)
 	_fx.speedlines(Vector2(size.x * 0.5, size.y * 0.25), hero_meta["accent2"], 0.45, 22)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(_hero_actor, "position", _hero_home_pos(), 0.50).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_monster_sprite, "modulate:a", 1.0, 0.36).set_delay(0.18)
-	tw.tween_property(_monster_sprite, "position", _monster_base_pos, 0.46).set_delay(0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_monster_sprite, "rotation", 0.0, 0.46).set_delay(0.18)
-	tw.tween_property(_monster_glow, "modulate:a", 0.56, 0.44).set_delay(0.28)
+	tw.tween_property(_monster_sprite, "modulate:a", 1.0, 0.34).set_delay(0.14)
+	if monster_key == "golem":
+		tw.tween_property(_monster_sprite, "position", _monster_base_pos, 0.38).set_delay(0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	else:
+		tw.tween_property(_monster_sprite, "position", _monster_base_pos, 0.46).set_delay(0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_monster_sprite, "scale", _monster_base_scale, 0.42).set_delay(0.18)
+	tw.tween_property(_monster_sprite, "rotation", 0.0, 0.46).set_delay(0.16)
+	tw.tween_property(_monster_glow, "modulate:a", 0.56, 0.44).set_delay(0.26)
 	await tw.finished
 	if finished or not is_instance_valid(self):
 		return
-	_fx.fx_impact_anim(_monster_base_pos + Vector2(0, 40), monster_meta["glow"], 240.0, 0.32)
-	_fx.ring(_monster_base_pos, monster_meta["glow"], 210.0, 0.42, 9.0)
-	_shake(0.55)
+	if monster_key == "golem":
+		_fx.dust(_monster_base_pos + Vector2(0, 76), mglow, 22)
+		_fx.ring(_monster_base_pos + Vector2(0, 46), mglow, 250.0, 0.48, 12.0)
+		_fx.shards(_monster_base_pos + Vector2(0, 36), mglow, 16, 480.0, 1.0)
+		_shake(0.75)
+	elif monster_key == "dragon":
+		_fx.impact_frame(Vector2(0.74, 0.28), mglow, 0.14)
+		_fx.ring(_monster_base_pos, mglow, 260.0, 0.52, 12.0)
+		_fx.speedlines(_monster_base_pos, mglow, 0.35, 22)
+		_shake(0.68)
+	else:
+		_fx.fx_impact_anim(_monster_base_pos + Vector2(0, 20), mglow, 240.0, 0.32)
+		_fx.ring(_monster_base_pos, mglow, 210.0, 0.42, 9.0)
+		_shake(0.50)
 	_hero_actor.play_state("callout", false)
 	_hero_actor.position = _hero_home_pos()
 	_fx.dust(_hero_base_pos + Vector2(-20, _hero_actor_size.y * 0.36), hero_meta["accent2"], 12)
@@ -172,6 +209,7 @@ func _play_intro() -> void:
 	_hero_actor.play_state("run", true)
 	_hero_busy = false
 	_monster_busy = false
+	_monster_state = "idle"
 	_monster_sprite.scale = _monster_base_scale
 	_cam_focus(1.0, Vector2.ZERO)
 	_set_letterbox(false, 0.28)
@@ -524,6 +562,8 @@ func _input_count() -> int:
 
 func _input_format_tip() -> String:
 	## 按判分目标推断本题要求的作答形式，避免学生不知道「填数还是写算式」。
+	if str(current_q.get("input_format", "")) == "time":
+		return "本题要求：填写到达时刻，格式如 11:30"
 	var judge: Dictionary = current_q.get("judge", {})
 	var targets: Array = judge.get("targets", [])
 	var has_ratio := false
@@ -538,14 +578,18 @@ func _input_format_tip() -> String:
 		if s.contains("/"):
 			has_frac = true
 	var n := targets.size()
+	var parts: Array = []
 	if has_ratio:
-		return "本题要求：填写最简整数比，格式如 8:12:15" if n <= 1 else "本题要求：各空分别填最简比，如 8:12:15"
-	if has_pct:
-		return "本题要求：填写百分数，格式如 25%"
+		parts.append("最简整数比（如 8:12:15）")
 	if has_frac:
-		return "本题要求：填写分数，格式如 3/8"
+		parts.append("分数（如 3/8）")
+	if has_pct:
+		parts.append("百分数（如 25%）")
+	if not parts.is_empty():
+		var head := "本题要求：" if n <= 1 else "本题共 %d 空，依次填写 " % n
+		return head + " / ".join(parts)
 	if n >= 2:
-		return "本题要求：%d 个小问分别填写数字结果，也可以写算式" % n
+		return "本题共 %d 空：请按每空标注分别填写数字结果，也可以写算式" % n
 	return "本题要求：填写数字结果（也可以直接写算式，如 40×1.25）"
 
 
@@ -593,39 +637,50 @@ func _build_answer_area() -> void:
 			grid.add_child(b)
 			_choice_buttons.append(b)
 	else:
-		# 填空 / 多问题：明确标注本题要求的作答形式（数字 / 算式 / 比 / 百分数 / 分数）
+		# 填空 / 多问题：明确标注本题要求的作答形式（数字 / 算式 / 比 / 百分数 / 分数 / 时刻）
 		var tip := _input_format_tip()
 		if tip != "":
-			var tip_l := UIKit.label(tip, 15, Color(1.0, 0.86, 0.52))
+			var tip_l := UIKit.label(tip, 14, Color(1.0, 0.86, 0.52))
 			tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_answer_area.add_child(tip_l)
-		var in_row := UIKit.hbox(8)
+		var labels: Array = current_q.get("input_labels", [])
+		var n_in := _input_count()
+		var in_row := UIKit.hbox(6)
 		_answer_area.add_child(in_row)
-		for i in _input_count():
+		for i in n_in:
+			var col := UIKit.vbox(2)
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			in_row.add_child(col)
+			if i < labels.size() and str(labels[i]) != "":
+				var tag := UIKit.label(str(labels[i]), 11, UIKit.MUTED)
+				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				tag.clip_text = true
+				col.add_child(tag)
 			var b := Button.new()
 			b.focus_mode = Control.FOCUS_NONE
 			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			b.custom_minimum_size = Vector2(0, 56)
+			b.custom_minimum_size = Vector2(0, 50 if i < labels.size() else 56)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.add_theme_font_override("font", UIKit.font())
-			b.add_theme_font_size_override("font_size", UIKit.fs(21))
+			b.add_theme_font_size_override("font_size", UIKit.fs(15 if n_in >= 4 else (17 if n_in == 3 else 20)))
+			b.clip_text = true
 			UIKit.tap_feedback(b, hero_meta["accent2"], true)
 			b.pressed.connect(func():
 				if not busy:
 					_active_input = i
 					_refresh_inputs()
 			)
-			in_row.add_child(b)
+			col.add_child(b)
 			_input_buttons.append(b)
 		var pad := GridContainer.new()
-		pad.columns = 5
-		pad.add_theme_constant_override("h_separation", 7)
+		pad.columns = 6
+		pad.add_theme_constant_override("h_separation", 6)
 		pad.add_theme_constant_override("v_separation", 6)
 		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_answer_area.add_child(pad)
 		for k in KEYPAD:
-			var kb := UIKit.key_button(k, hero_meta["accent2"], 20, 48)
+			var kb := UIKit.key_button(k, hero_meta["accent2"], 19 if k != "退格" else 15, 46)
 			if k == "退格":
 				kb.pressed.connect(func(): _on_key("⌫"))
 				_keypad_map["⌫"] = kb
@@ -635,8 +690,8 @@ func _build_answer_area() -> void:
 			pad.add_child(kb)
 		var bottom := UIKit.hbox(10)
 		_answer_area.add_child(bottom)
-		var clear_btn := UIKit.button("清空", UIKit.ROSE, false, 16, 52)
-		clear_btn.custom_minimum_size = Vector2(118, 52)
+		var clear_btn := UIKit.button("清空", UIKit.ROSE, false, 16, 50)
+		clear_btn.custom_minimum_size = Vector2(118, 50)
 		clear_btn.pressed.connect(func():
 			if not busy and _active_input < _answer_values.size():
 				_answer_values[_active_input] = ""
@@ -649,8 +704,8 @@ func _build_answer_area() -> void:
 		var sp2 := Control.new()
 		sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bottom.add_child(sp2)
-		var ok_btn := UIKit.button("确认作答", UIKit.TEAL, true, 18, 52)
-		ok_btn.custom_minimum_size = Vector2(210, 52)
+		var ok_btn := UIKit.button("确认作答", UIKit.TEAL, true, 18, 50)
+		ok_btn.custom_minimum_size = Vector2(210, 50)
 		ok_btn.pressed.connect(_on_submit)
 		bottom.add_child(ok_btn)
 		_submit_btn = ok_btn
@@ -700,21 +755,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var k: InputEventKey = event
 	var ch := ""
-	if k.keycode >= KEY_0 and k.keycode <= KEY_9:
-		ch = str(k.keycode - KEY_0)
-	elif k.keycode >= KEY_KP_0 and k.keycode <= KEY_KP_9:
-		ch = str(k.keycode - KEY_KP_0)
-	elif k.keycode == KEY_PERIOD or k.keycode == KEY_KP_PERIOD:
-		ch = "."
-	elif k.keycode == KEY_PLUS or k.keycode == KEY_KP_ADD:
-		ch = "+"
-	elif k.keycode == KEY_MINUS or k.keycode == KEY_KP_SUBTRACT:
-		ch = "−"
-	elif k.keycode == KEY_ASTERISK or k.keycode == KEY_KP_MULTIPLY:
-		ch = "×"
-	elif k.keycode == KEY_SLASH or k.keycode == KEY_KP_DIVIDE:
-		ch = "÷"
-	elif k.keycode == KEY_BACKSPACE:
+	if k.keycode == KEY_BACKSPACE:
 		ch = "⌫"
 	elif k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:
 		if _submit_btn != null:
@@ -725,6 +766,38 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_active_input = (_active_input + 1) % _input_buttons.size()
 		_refresh_inputs()
 		return
+	elif k.unicode > 0:
+		var u := char(k.unicode)
+		match u:
+			"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "%", ":", "(", ")", "+", "/", "=":
+				ch = u
+			"-":
+				ch = "−"
+			"*":
+				ch = "×"
+			"：":
+				ch = ":"
+			"％":
+				ch = "%"
+			"（":
+				ch = "("
+			"）":
+				ch = ")"
+	if ch == "":
+		if k.keycode >= KEY_0 and k.keycode <= KEY_9:
+			ch = str(k.keycode - KEY_0)
+		elif k.keycode >= KEY_KP_0 and k.keycode <= KEY_KP_9:
+			ch = str(k.keycode - KEY_KP_0)
+		elif k.keycode == KEY_PERIOD or k.keycode == KEY_KP_PERIOD:
+			ch = "."
+		elif k.keycode == KEY_PLUS or k.keycode == KEY_KP_ADD:
+			ch = "+"
+		elif k.keycode == KEY_MINUS or k.keycode == KEY_KP_SUBTRACT:
+			ch = "−"
+		elif k.keycode == KEY_ASTERISK or k.keycode == KEY_KP_MULTIPLY:
+			ch = "×"
+		elif k.keycode == KEY_SLASH or k.keycode == KEY_KP_DIVIDE:
+			ch = "/"
 	if ch != "":
 		if _keypad_map.has(ch):
 			UIKit.pulse_button(_keypad_map[ch], hero_meta["accent2"], ch if ch != "⌫" else "退格")
@@ -1154,104 +1227,273 @@ func _apply_impact_feel(is_crit: bool) -> void:
 func _hit_monster(dmg: int, is_crit: bool, silent_number: bool = false) -> void:
 	monster_hp = maxi(0, monster_hp - dmg)
 	_update_hud()
+	var mglow: Color = monster_meta["glow"]
 	if not silent_number:
 		_fx.damage(_monster_sprite.position + Vector2(0, -104), "-%d" % dmg, Color(1, 0.92, 0.52) if not is_crit else Color(1, 0.62, 0.20), is_crit)
 	else:
 		_fx.damage(_monster_sprite.position + Vector2(36, -132), "-%d" % dmg, Color(1, 0.78, 0.36), false)
 	_monster_busy = true
+	_monster_state = "hurt"
 	var mp := _monster_base_pos
-	_monster_sprite.modulate = Color(2.8, 2.8, 2.8, 1.0)
+	var rest_tint := Color(1.18, 0.76, 0.80, 1.0) if _monster_enraged else Color(1, 1, 1, 1)
+	_monster_sprite.modulate = Color(3.0, 2.8, 2.4, 1.0) if is_crit else Color(2.4, 2.4, 2.6, 1.0)
 	var twf := create_tween()
-	twf.tween_property(_monster_sprite, "modulate", Color(1, 1, 1, 1), 0.24)
+	twf.tween_property(_monster_sprite, "modulate", rest_tint, 0.24)
+	# 不同怪物的受击反馈：九尾狐灵雾闪退 / 机关兽护盾震荡 / 苍龙昂首甩尾
+	if monster_key == "golem" and not is_crit and not silent_number:
+		_fx.ring(mp + Vector2(-28, 0), mglow, 118.0, 0.26, 5.0)
+	if is_crit:
+		_fx.shards(mp, mglow, 10, 420.0, 0.85)
+	var kx := (46.0 if is_crit else 26.0) * (0.75 if monster_key == "golem" else 1.15 if monster_key == "fox" else 1.0)
+	var ky := -22.0 if (is_crit and monster_key != "golem") else -8.0
 	var rec := create_tween().set_parallel(true)
-	rec.tween_property(_monster_sprite, "position", mp + Vector2(38 if is_crit else 24, -10), 0.065)
-	rec.tween_property(_monster_sprite, "rotation", 0.20 if is_crit else 0.11, 0.065)
-	rec.tween_property(_monster_sprite, "scale", Vector2(_monster_base_scale.x * 0.90, _monster_base_scale.y * 1.12), 0.065)
-	rec.chain().tween_property(_monster_sprite, "position", mp, 0.24).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	rec.chain().parallel().tween_property(_monster_sprite, "rotation", 0.0, 0.24)
-	rec.chain().parallel().tween_property(_monster_sprite, "scale", _monster_base_scale, 0.22)
-	get_tree().create_timer(0.14).timeout.connect(func(): _monster_busy = false)
+	rec.tween_property(_monster_sprite, "position", mp + Vector2(kx, ky), 0.065)
+	rec.tween_property(_monster_sprite, "rotation", (0.24 if is_crit else 0.12) * (0.6 if monster_key == "golem" else 1.0), 0.065)
+	rec.tween_property(_monster_sprite, "scale", Vector2(_monster_base_scale.x * 0.88, _monster_base_scale.y * 1.14), 0.065)
+	rec.chain().tween_property(_monster_sprite, "position", mp, 0.26).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	rec.chain().parallel().tween_property(_monster_sprite, "rotation", 0.0, 0.26)
+	rec.chain().parallel().tween_property(_monster_sprite, "scale", _monster_base_scale, 0.24)
+	if monster_hp > 0 and not _monster_enraged and float(monster_hp) / float(maxi(1, monster_max_hp)) <= 0.45:
+		_check_monster_enrage()
+	get_tree().create_timer(0.18).timeout.connect(func():
+		if is_instance_valid(self) and _monster_state == "hurt":
+			_monster_state = "idle"
+			_monster_busy = false
+	)
+
+
+func _check_monster_enrage() -> void:
+	if _monster_enraged or monster_hp <= 0:
+		return
+	_monster_enraged = true
+	var mglow: Color = monster_meta["glow"]
+	var mp := _monster_base_pos
+	_fx.big_text(Vector2(size.x * 0.5, size.y * 0.14), "%s · 狂暴！" % monster_meta["name"], UIKit.ROSE, 46)
+	_fx.ring(mp, UIKit.ROSE, 290.0, 0.62, 12.0)
+	_fx.ring(mp, mglow, 220.0, 0.48, 8.0)
+	_fx.shards(mp, UIKit.ROSE, 18, 560.0, 1.1)
+	_fx.speedlines(mp, UIKit.ROSE, 0.36, 20)
+	_flash_screen(UIKit.ROSE, 0.26, 0.28)
+	_shake(0.65)
+	AudioManager.play_sfx("shatter", 0.78, 1.5)
+	if _monster_glow != null:
+		_monster_glow.texture = UIKit.dot_tex(mglow.lerp(UIKit.ROSE, 0.48))
 
 
 func _monster_attack() -> void:
 	_monster_busy = true
+	_monster_state = "windup"
 	_hero_busy = true
-	AudioManager.play_sfx("pounce", 0.95, 0.5)
+	var skill := _monster_skill_idx % 2
+	_monster_skill_idx += 1
+	var mglow: Color = monster_meta["glow"]
 	var mp := _monster_base_pos
 	var home := _hero_home_pos()
+	var hcenter := _hero_center()
 	_cam_focus(1.06, Vector2(36, 12))
-	_fx.ring(_monster_sprite.position, UIKit.ROSE, 145.0, 0.34, 7.0)
-	var wind := create_tween().set_parallel(true)
-	wind.tween_property(_monster_sprite, "position", mp + Vector2(-38, -12), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	wind.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.12, 0.18)
-	wind.tween_property(_monster_glow, "modulate:a", 0.92, 0.18)
 	_hero_actor.play_state("guard", false)
-	await wind.finished
+	var skill_col := UIKit.ROSE if _monster_enraged else mglow
+
+	if monster_key == "fox":
+		if skill == 0:
+			# 九尾幻影弹：符文旋转 → 3 枚幻雾弹连发
+			AudioManager.play_sfx("lock_on", 0.85, 0.0)
+			_fx.rune_circle(mp, skill_col, 148.0, 0.52)
+			_fx.big_text(Vector2(mp.x, mp.y - 118), "九尾幻影弹", skill_col.lightened(0.25), 34)
+			var w1 := create_tween().set_parallel(true)
+			w1.tween_property(_monster_sprite, "position", mp + Vector2(28, -28), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			w1.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.12, 0.22)
+			w1.tween_property(_monster_glow, "modulate:a", 0.96, 0.22)
+			await w1.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			for i in 3:
+				var off := Vector2(0, (float(i) - 1.0) * 34.0)
+				_fx.projectile(mp + Vector2(-42, off.y * 0.5), hcenter + off * 0.25, skill_col, 0.22, "orb", 16.0)
+				AudioManager.play_sfx("whoosh", 1.10 + float(i) * 0.12, -1.0)
+				await get_tree().create_timer(0.08).timeout
+				if finished or not is_instance_valid(_hero_actor):
+					return
+			await get_tree().create_timer(0.14).timeout
+		else:
+			# 迷雾爪袭：瞬移闪烁 → 弧光爪击
+			AudioManager.play_sfx("teleport", 0.90, 0.5)
+			_fx.portal(mp, skill_col, 118.0, 0.36)
+			_fx.big_text(Vector2(mp.x, mp.y - 118), "迷雾爪袭", skill_col.lightened(0.25), 34)
+			var fade_o := create_tween()
+			fade_o.tween_property(_monster_sprite, "modulate:a", 0.12, 0.16)
+			await fade_o.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			_monster_sprite.position = hcenter + Vector2(106, -12)
+			_fx.portal(_monster_sprite.position, skill_col, 96.0, 0.30)
+			_monster_sprite.modulate.a = 1.0
+			_fx.claw_tear(hcenter, skill_col, 170.0, 0.34)
+			AudioManager.play_sfx("whoosh", 0.85, 1.0)
+			await get_tree().create_timer(0.14).timeout
+	elif monster_key == "golem":
+		if skill == 0:
+			# 震岳重砸：升空蓄力 → 泰山压顶 → 双重冲击波
+			AudioManager.play_sfx("lock_on", 0.70, 1.0)
+			_fx.big_text(Vector2(mp.x, mp.y - 122), "震岳重砸", skill_col.lightened(0.25), 34)
+			_fx.ring(mp, skill_col, 155.0, 0.38, 8.0)
+			var lift := create_tween().set_parallel(true)
+			lift.tween_property(_monster_sprite, "position", mp + Vector2(-24, -74), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			lift.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.18, 0.28)
+			lift.tween_property(_monster_glow, "modulate:a", 0.96, 0.28)
+			await lift.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			var slam := create_tween().set_parallel(true)
+			slam.tween_property(_monster_sprite, "position", hcenter + Vector2(118, 12), 0.17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			slam.tween_property(_monster_sprite, "scale", Vector2(_monster_base_scale.x * 1.16, _monster_base_scale.y * 0.86), 0.17)
+			await slam.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_fx.dust(hcenter + Vector2(72, 68), skill_col, 24)
+			_fx.ring(hcenter + Vector2(68, 36), skill_col, 220.0, 0.44, 11.0)
+			_fx.shards(hcenter + Vector2(68, 32), skill_col, 16, 490.0, 1.05)
+		else:
+			# 几何激光阵：准星锁定 → 双道穿甲激光
+			AudioManager.play_sfx("lock_on", 1.18, 1.0)
+			_fx.big_text(Vector2(mp.x, mp.y - 122), "几何激光阵", skill_col.lightened(0.25), 34)
+			_fx.reticle(hcenter, UIKit.ROSE, skill_col, 116.0, 0.42)
+			var w2 := create_tween().set_parallel(true)
+			w2.tween_property(_monster_sprite, "position", mp + Vector2(20, -14), 0.26)
+			w2.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.08, 0.26)
+			w2.tween_property(_monster_glow, "modulate:a", 1.0, 0.26)
+			await w2.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			_fx.beam(mp + Vector2(-46, -24), hcenter + Vector2(-18, -12), skill_col, 0.30, 16.0)
+			_fx.beam(mp + Vector2(-46, 22), hcenter + Vector2(-18, 14), Color(1, 0.92, 0.52), 0.30, 12.0)
+			AudioManager.play_sfx("shatter", 1.12, 0.8)
+			await get_tree().create_timer(0.20).timeout
+	else:
+		if skill == 0:
+			# 星渊龙息：昂首聚能 → 极光吐息光束
+			AudioManager.play_sfx("pounce", 0.72, 1.5)
+			_fx.big_text(Vector2(mp.x, mp.y - 126), "星渊龙息", skill_col.lightened(0.25), 34)
+			_fx.rune_circle(mp + Vector2(-48, -16), skill_col, 126.0, 0.42)
+			var w3 := create_tween().set_parallel(true)
+			w3.tween_property(_monster_sprite, "position", mp + Vector2(46, -34), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			w3.tween_property(_monster_sprite, "rotation", 0.18, 0.28)
+			w3.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.16, 0.28)
+			w3.tween_property(_monster_glow, "modulate:a", 1.0, 0.28)
+			await w3.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			_fx.beam(mp + Vector2(-18, -22), hcenter + Vector2(-36, 0), skill_col, 0.36, 26.0)
+			_fx.speedlines(Vector2(size.x * 0.5, hcenter.y), skill_col, 0.28, 18)
+			AudioManager.play_sfx("whoosh", 0.65, 1.8)
+			await get_tree().create_timer(0.22).timeout
+		else:
+			# 雷霆俯冲：高空盘旋 → 流星突袭
+			AudioManager.play_sfx("whoosh", 0.90, 1.2)
+			_fx.big_text(Vector2(mp.x, mp.y - 126), "雷霆俯冲", skill_col.lightened(0.25), 34)
+			var soar := create_tween().set_parallel(true)
+			soar.tween_property(_monster_sprite, "position", mp + Vector2(88, -148), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			soar.tween_property(_monster_sprite, "rotation", -0.22, 0.26)
+			await soar.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_monster_state = "attack"
+			var dive := create_tween().set_parallel(true)
+			dive.tween_property(_monster_sprite, "position", hcenter + Vector2(92, -8), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			dive.tween_property(_monster_sprite, "rotation", 0.20, 0.18)
+			_fx.speedlines(hcenter, skill_col, 0.24, 20)
+			await dive.finished
+			if finished or not is_instance_valid(_hero_actor):
+				return
+			_fx.impact_frame(Vector2(0.26, 0.30), skill_col, 0.12)
+			_fx.shards(hcenter, skill_col, 20, 560.0, 1.15)
+
 	if finished or not is_instance_valid(_hero_actor):
 		return
-	var to := _hero_center() + Vector2(96, -8)
-	AudioManager.play_sfx("whoosh", 0.78, 1.0)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_monster_sprite, "position", to, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_monster_sprite, "scale", _monster_base_scale * 0.94, 0.16)
-	await tw.finished
-	if finished or not is_instance_valid(_hero_actor):
-		return
-	_fx.ring(_hero_center() + Vector2(30, 0), UIKit.BLUE, 95.0, 0.24, 6.0)
-	_fx.fx_impact_anim(_hero_center(), UIKit.ROSE, 220.0, 0.26)
+	# 命中结算（统一触发主角受击、震屏、顿帧与闪红）
+	_fx.ring(hcenter + Vector2(30, 0), UIKit.BLUE, 98.0, 0.26, 6.0)
+	_fx.fx_impact_anim(hcenter, UIKit.ROSE, 235.0, 0.28)
 	_hero_actor.play_state("hurt", false)
 	_hero_actor.flash_hit(UIKit.ROSE, 0.22)
 	hero_hp = maxi(0, hero_hp - 1)
 	_update_hud()
 	AudioManager.play_sfx("impact_crit", 0.92, 1.0)
 	AudioManager.play_voice(hero_meta["voice"], "hurt")
-	_fx.burst(_hero_center(), UIKit.ROSE, 28, 440.0, 1.2)
-	_fx.damage(_hero_center() + Vector2(0, -104), "-1", UIKit.ROSE, true)
-	_shake(0.72)
-	_tilt_amount = -0.020
-	_hitstop_time = 0.048
-	HitstopController.trigger(0.075, 0.85)
+	_fx.burst(hcenter, UIKit.ROSE, 30, 460.0, 1.25)
+	_fx.damage(hcenter + Vector2(0, -104), "-1", UIKit.ROSE, true)
+	_shake(0.80 if _monster_enraged else 0.70)
+	_tilt_amount = -0.022
+	_hitstop_time = 0.050
+	HitstopController.trigger(0.080, 0.90)
 	_flash_screen(Color(0.92, 0.12, 0.18), 0.38, 0.28)
 	var knock := create_tween()
-	knock.tween_property(_hero_actor, "position", home + Vector2(-54, -6), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	knock.tween_property(_hero_actor, "position", home + Vector2(-58, -8), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await knock.finished
 	await get_tree().create_timer(0.16).timeout
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_cam_focus(1.0, Vector2.ZERO)
+	var rest_tint := Color(1.18, 0.76, 0.80, 1.0) if _monster_enraged else Color(1, 1, 1, 1)
 	var back := create_tween().set_parallel(true)
-	back.tween_property(_monster_sprite, "position", mp, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	back.tween_property(_monster_sprite, "scale", _monster_base_scale, 0.24)
-	back.tween_property(_monster_glow, "modulate:a", 0.48, 0.24)
+	back.tween_property(_monster_sprite, "position", mp, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	back.tween_property(_monster_sprite, "scale", _monster_base_scale, 0.26)
+	back.tween_property(_monster_sprite, "rotation", 0.0, 0.26)
+	back.tween_property(_monster_sprite, "modulate", rest_tint, 0.20)
+	back.tween_property(_monster_glow, "modulate:a", 0.72 if _monster_enraged else 0.48, 0.26)
 	var hero_back := create_tween()
 	hero_back.tween_property(_hero_actor, "position", home, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await back.finished
 	await hero_back.finished
 	_monster_busy = false
+	_monster_state = "idle"
 	_hero_actor.position = home
 	_hero_actor.play_state("run", true)
 	_hero_busy = false
 
 
 func _monster_defeat() -> void:
+	_monster_busy = true
+	_monster_state = "defeat"
 	var mglow: Color = monster_meta["glow"]
+	var mp := _monster_sprite.position
 	_set_letterbox(true, 0.20)
-	_cam_focus(1.12, Vector2(-36, 18))
-	_fx.impact_frame(Vector2(0.74, 0.28), mglow, 0.18)
-	_fx.fx_impact_anim(_monster_sprite.position, mglow, 390.0, 0.44)
-	AudioManager.play_sfx("shatter", 0.9, 2.0)
-	AudioManager.play_sfx("victory", 1.0, 1.0)
+	_cam_focus(1.14, Vector2(-36, 18))
 	_hero_actor.play_state("victory", true)
-	_fx.shards(_monster_sprite.position, mglow, 28, 720.0, 1.4)
-	_fx.burst(_monster_sprite.position, mglow, 64, 680.0, 1.8)
-	_fx.ring(_monster_sprite.position, mglow, 340.0, 0.72, 14.0)
-	_flash_screen(Color(1, 1, 1), 0.62, 0.42)
+	# 阶段 1：硬直闪烁 + 裂纹光环
+	HitstopController.trigger(0.11, 1.0)
+	for i in 3:
+		_monster_sprite.modulate = Color(3.0, 3.0, 3.0, 1.0)
+		_monster_sprite.position = mp + Vector2(randf_range(-16, 16), randf_range(-10, 10))
+		_fx.ring(mp, mglow if i % 2 == 0 else UIKit.GOLD, 160.0 + float(i) * 58.0, 0.28, 7.0)
+		AudioManager.play_sfx("impact", 0.85 + float(i) * 0.14, 0.6)
+		await get_tree().create_timer(0.10).timeout
+		if not is_instance_valid(self):
+			return
+		_monster_sprite.modulate = Color(1.0, 0.65, 0.72, 1.0)
+		await get_tree().create_timer(0.06).timeout
+		if not is_instance_valid(self):
+			return
+	# 阶段 2：爆发消散
+	_fx.impact_frame(Vector2(0.74, 0.28), mglow, 0.20)
+	_fx.fx_impact_anim(mp, mglow, 420.0, 0.48)
+	AudioManager.play_sfx("shatter", 0.88, 2.0)
+	AudioManager.play_sfx("victory", 1.0, 1.0)
+	_fx.shards(mp, mglow, 32, 760.0, 1.5)
+	_fx.burst(mp, mglow, 72, 720.0, 1.9)
+	_fx.ring(mp, mglow, 360.0, 0.76, 15.0)
+	_flash_screen(Color(1, 1, 1), 0.66, 0.44)
 	_shake(1.0)
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_monster_sprite, "modulate:a", 0.0, 0.55)
-	tw.tween_property(_monster_sprite, "scale", _monster_sprite.scale * 1.24, 0.55)
-	tw.tween_property(_monster_glow, "modulate:a", 0.0, 0.55)
-	tw.tween_property(_monster_shadow, "modulate:a", 0.0, 0.55)
+	tw.tween_property(_monster_sprite, "modulate:a", 0.0, 0.56)
+	tw.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.32, 0.56)
+	tw.tween_property(_monster_sprite, "position:y", mp.y - 36.0, 0.56)
+	tw.tween_property(_monster_glow, "modulate:a", 0.0, 0.56)
+	tw.tween_property(_monster_shadow, "modulate:a", 0.0, 0.56)
 	await tw.finished
 	_set_letterbox(false, 0.30)
 	_cam_focus(1.0, Vector2.ZERO)
@@ -1636,21 +1878,50 @@ func _process(delta: float) -> void:
 		_world_root.scale = Vector2(_cam_zoom, _cam_zoom)
 		_world_root.rotation = _tilt_amount + sin(_t * 47.0) * _trauma * _trauma * 0.025
 	if _monster_sprite != null and not _monster_busy and not finished:
+		var anim_fps := 12.5 if _monster_enraged else (7.0 if monster_key == "golem" else 9.0)
 		if _monster_sprite.hframes > 1:
-			_monster_anim_t += delta * 8.0
+			_monster_anim_t += delta * anim_fps
 			_monster_sprite.frame = int(_monster_anim_t) % _monster_sprite.hframes
-		var mbob := sin(_t * 1.9 + 1.0) * 8.0
-		_monster_sprite.position.y = _monster_base_pos.y + mbob
-		_monster_sprite.rotation = sin(_t * 1.25) * 0.018
-		var mb := 1.0 + 0.024 * sin(_t * 2.3 + 0.7)
+		var mx := 0.0
+		var mbob := 0.0
+		var mrot := 0.0
+		var mb := 1.0
+		if monster_key == "fox":
+			# 九尾狐：灵动 8 字飘移 + 轻盈摇摆
+			mx = sin(_t * 1.45) * 14.0
+			mbob = sin(_t * 2.9 + 0.6) * 10.0
+			mrot = sin(_t * 1.45) * 0.036
+			mb = 1.0 + 0.028 * sin(_t * 3.1 + 0.4)
+		elif monster_key == "golem":
+			# 机关兽：厚重悬浮律动 + 机械微震
+			mx = sin(_t * 0.85) * 4.0
+			mbob = sin(_t * 1.65 + 1.0) * 6.5
+			mrot = sin(_t * 0.9) * 0.014
+			mb = 1.0 + 0.032 * sin(_t * 2.1)
+		else:
+			# 苍灵龙：天穹盘旋滑翔 + 翼倾角
+			mx = sin(_t * 1.15) * 18.0
+			mbob = sin(_t * 2.0 + 0.9) * 14.0
+			mrot = cos(_t * 1.15) * 0.045
+			mb = 1.0 + 0.026 * sin(_t * 2.4 + 0.8)
+		if _monster_enraged:
+			mx += sin(_t * 38.0) * 2.4
+			mbob += cos(_t * 31.0) * 1.6
+			_monster_aura_timer += delta
+			if _monster_aura_timer >= 0.85 and _fx != null:
+				_monster_aura_timer = 0.0
+				_fx.ring(_monster_base_pos + Vector2(mx, mbob), UIKit.ROSE, 138.0, 0.46, 5.0)
+		_monster_sprite.position = _monster_base_pos + Vector2(mx, mbob)
+		_monster_sprite.rotation = mrot
 		_monster_sprite.scale = Vector2(_monster_base_scale.x * mb, _monster_base_scale.y / mb)
 		if _monster_shadow != null:
-			var sc := 1.0 - mbob * 0.01
+			var sc := clampf(1.0 - mbob * 0.012, 0.72, 1.24)
 			_monster_shadow.scale = Vector2(sc, 1.0)
+			_monster_shadow.position.x = _monster_base_pos.x + mx - _monster_shadow.size.x * 0.5
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.36 + 0.14 * sin(_t * 2.8)
 	if _monster_glow != null and not finished:
-		_monster_glow.modulate.a = 0.44 + 0.16 * sin(_t * 2.2 + 0.7)
+		_monster_glow.modulate.a = (0.62 + 0.24 * sin(_t * 5.2)) if _monster_enraged else (0.44 + 0.16 * sin(_t * 2.2 + 0.7))
 	if _bg != null:
 		var sc_bg := 1.035 + 0.014 * sin(_t * 0.5)
 		_bg.scale = Vector2(sc_bg, sc_bg)

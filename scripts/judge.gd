@@ -181,10 +181,31 @@ static func eval_choice(pick_letter: String, q: Dictionary) -> Dictionary:
 	}
 
 
-static func eval_single(raw_val: String, target_tok: String) -> Dictionary:
+static func _parse_time_hm(tok: String):
+	var t := tok.strip_edges().replace("：", ":")
+	var re := RegEx.new()
+	re.compile("^(\\d{1,2}):(\\d{2})$")
+	var m := re.search(t)
+	if m == null:
+		return null
+	var hh := int(m.get_string(1))
+	var mm := int(m.get_string(2))
+	if hh < 0 or hh > 23 or mm < 0 or mm > 59:
+		return null
+	return Vector2i(hh, mm)
+
+
+static func eval_single(raw_val: String, target_tok: String, is_time: bool = false) -> Dictionary:
 	var clean := raw_val.strip_edges()
 	if clean == "":
 		return {"ok": false, "reason": "这一空还没有填写答案或算式。", "used_expr": false}
+	if is_time:
+		var u_tm = _parse_time_hm(clean)
+		var t_tm = _parse_time_hm(target_tok)
+		if u_tm == null:
+			return {"ok": false, "reason": "请按时刻格式填写（如 %s）。" % target_tok, "used_expr": false}
+		var ok_t: bool = (t_tm != null and u_tm == t_tm)
+		return {"ok": ok_t, "reason": "" if ok_t else "时刻不对，你填写的是「%s」，正确时刻应为 %s。" % [clean, target_tok], "used_expr": false}
 	var t_rat = _parse_ratio_list(target_tok)
 	if t_rat != null and t_rat.size() >= 3:
 		var u_rat = _parse_ratio_list(clean)
@@ -237,12 +258,13 @@ static func eval_single_question(raw: String, q: Dictionary) -> Dictionary:
 	var kws: Array = judge.get("kws", [])
 	if not targets.is_empty():
 		if targets.size() == 1:
-			var r := eval_single(clean, str(targets[0]))
+			var is_time := str(q.get("input_format", "")) == "time"
+			var r := eval_single(clean, str(targets[0]), is_time)
 			var ok: bool = r["ok"]
 			return {
 				"ok": ok, "bonus_crit": ok and r["used_expr"],
 				"tag": ("算式暴击" if r["used_expr"] else "精准命中") if ok else "答案有误",
-				"msg": ("算式求值完全等价于 %s，触发暴击！" % targets[0]) if ok and r["used_expr"] else ("数值正确，精准破盾！" if ok else r["reason"]),
+				"msg": ("算式求值完全等价于 %s，触发暴击！" % targets[0]) if ok and r["used_expr"] else (("时刻正确，精准破盾！" if is_time else "数值正确，精准破盾！") if ok else r["reason"]),
 			}
 		var ex := _extract_values(clean)
 		var hits := 0
@@ -275,17 +297,36 @@ static func eval_single_question(raw: String, q: Dictionary) -> Dictionary:
 static func eval_parts(values: Array, q: Dictionary) -> Dictionary:
 	var judge: Dictionary = q.get("judge", {})
 	var targets: Array = judge.get("targets", [])
+	var labels: Array = q.get("input_labels", [])
 	var parts: Array = []
 	var any_expr := false
 	var ok_count := 0
-	for i in targets.size():
-		var v := str(values[i]) if i < values.size() else ""
-		var r := eval_single(v, str(targets[i]))
-		if r["used_expr"]:
-			any_expr = true
-		if r["ok"]:
-			ok_count += 1
-		parts.append({"label": "（%d）" % (i + 1), "ok": r["ok"], "reason": r["reason"], "target": str(targets[i])})
+	var unordered := str(q.get("id", "")) == "KP07-B-10"
+	if unordered and targets.size() == 2:
+		var v0 := str(values[0]) if values.size() > 0 else ""
+		var v1 := str(values[1]) if values.size() > 1 else ""
+		var direct_ok := eval_single(v0, str(targets[0]))["ok"] and eval_single(v1, str(targets[1]))["ok"]
+		var swap_ok := eval_single(v0, str(targets[1]))["ok"] and eval_single(v1, str(targets[0]))["ok"]
+		var use_targets: Array = [str(targets[1]), str(targets[0])] if (swap_ok and not direct_ok) else [str(targets[0]), str(targets[1])]
+		for i in 2:
+			var vi := str(values[i]) if i < values.size() else ""
+			var ri := eval_single(vi, str(use_targets[i]))
+			if ri["used_expr"]:
+				any_expr = true
+			if ri["ok"]:
+				ok_count += 1
+			var lbl := str(labels[i]) if i < labels.size() else "（%d）" % (i + 1)
+			parts.append({"label": lbl, "ok": ri["ok"], "reason": ri["reason"], "target": str(use_targets[i])})
+	else:
+		for i in targets.size():
+			var v := str(values[i]) if i < values.size() else ""
+			var r := eval_single(v, str(targets[i]))
+			if r["used_expr"]:
+				any_expr = true
+			if r["ok"]:
+				ok_count += 1
+			var lbl := str(labels[i]) if i < labels.size() else "（%d）" % (i + 1)
+			parts.append({"label": lbl, "ok": r["ok"], "reason": r["reason"], "target": str(targets[i])})
 	var all_ok := ok_count == targets.size()
 	var fail_msgs: Array = []
 	for p in parts:

@@ -11,6 +11,11 @@ const SCREENS := {
 	"more": preload("res://scripts/screens/more.gd"),
 }
 
+const SCENE_ROUTES := {
+	"gate": "res://scenes/gate/gate_of_beings.tscn",
+}
+
+var drag_scroll_enabled: bool = true
 var current_screen: Control = null
 var _switching := false
 var _switch_started_ms := 0
@@ -29,6 +34,17 @@ var _drag_last_y := 0.0
 var _drag_velocity := 0.0
 var _drag_momentum := 0.0
 var _momentum_target: ScrollContainer = null
+
+
+func set_drag_scroll_enabled(enabled: bool) -> void:
+	drag_scroll_enabled = enabled
+	if not enabled:
+		_drag_active = false
+		_drag_moved = false
+		_drag_target = null
+		_drag_velocity = 0.0
+		_drag_momentum = 0.0
+		_momentum_target = null
 
 
 func _ready() -> void:
@@ -67,6 +83,8 @@ func _compute_safe_area() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not drag_scroll_enabled:
+		return
 	# 触摸被 emulate_mouse_from_touch 转成鼠标事件后，ScrollContainer 自带的触摸拖拽不会触发，
 	# 所以这里统一接管「按住拖动 = 滚动」，触摸与鼠标都走同一条路径。
 	if event is InputEventScreenTouch:
@@ -200,7 +218,9 @@ func _show_toast(text: String, color: Color = UIKit.TEAL) -> void:
 
 
 func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> void:
-	if _switching or not SCREENS.has(target):
+	var has_script: bool = SCREENS.has(target)
+	var has_scene: bool = SCENE_ROUTES.has(target)
+	if _switching or (not has_script and not has_scene):
 		return
 	_switching = true
 	_switch_started_ms = Time.get_ticks_msec()
@@ -214,12 +234,25 @@ func switch_to(target: String, args: Dictionary = {}, instant: bool = false) -> 
 	if current_screen != null:
 		current_screen.queue_free()
 		current_screen = null
-	var scr: Control = SCREENS[target].new()
+	var scr: Control = null
+	if has_scene:
+		var path_str: String = str(SCENE_ROUTES[target])
+		var packed: PackedScene = load(path_str) as PackedScene
+		if packed != null:
+			scr = packed.instantiate() as Control
+	else:
+		scr = SCREENS[target].new()
+	if scr == null:
+		_fade.color.a = 0.0
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_switching = false
+		return
+	set_drag_scroll_enabled(target != "gate")
 	scr.set("main", self)
 	scr.set("args", args)
 	add_child(scr)
 	scr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if _safe_insets != Vector4.ZERO:
+	if _safe_insets != Vector4.ZERO and target != "gate":
 		scr.offset_left = _safe_insets.x
 		scr.offset_top = _safe_insets.y
 		scr.offset_right = -_safe_insets.z

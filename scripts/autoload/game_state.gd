@@ -64,6 +64,22 @@ var unlocked_codex: Array = []
 ## 跨关继承的奥义能量（0..1，对应战斗内 ULT_COST 的比例）
 var ult_charge := 0.0
 
+# 众生之门（横版动作模式）
+const GATE_TICKET_COST := 300
+const GATE_MAX_COINS_PER_RUN := 180
+var gate_tickets: int = 0
+var gate_clears: int = 0
+var gate_best_score: int = 0
+var gate_best_remain_sec: int = 0
+var gate_daily_buys: int = 0
+var gate_buy_date: String = ""
+var gate_best_stage: int = 0
+var gate_saved_stage: int = 1
+var gate_saved_hero: String = "xiaohei_human"
+var gate_saved_boons: Dictionary = {}
+var gate_saved_score: int = 0
+var gate_has_continue: bool = false
+
 
 func _ready() -> void:
 	load_questions()
@@ -158,6 +174,18 @@ func save_game() -> void:
 		"claimed_world_chests": claimed_world_chests,
 		"claimed_achievements": claimed_achievements, "unlocked_codex": unlocked_codex,
 		"ult_charge": ult_charge,
+		"gate_tickets": gate_tickets,
+		"gate_clears": gate_clears,
+		"gate_best_score": gate_best_score,
+		"gate_best_remain_sec": gate_best_remain_sec,
+		"gate_daily_buys": gate_daily_buys,
+		"gate_buy_date": gate_buy_date,
+		"gate_best_stage": gate_best_stage,
+		"gate_saved_stage": gate_saved_stage,
+		"gate_saved_hero": gate_saved_hero,
+		"gate_saved_boons": gate_saved_boons,
+		"gate_saved_score": gate_saved_score,
+		"gate_has_continue": gate_has_continue,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -231,6 +259,30 @@ func load_save() -> void:
 	claimed_achievements = _str_array(d.get("claimed_achievements", []))
 	unlocked_codex = _str_array(d.get("unlocked_codex", []))
 	ult_charge = clampf(float(d.get("ult_charge", 0.0)), 0.0, 1.0)
+	gate_tickets = maxi(0, int(d.get("gate_tickets", 0)))
+	gate_clears = maxi(0, int(d.get("gate_clears", 0)))
+	gate_best_score = maxi(0, int(d.get("gate_best_score", 0)))
+	gate_best_remain_sec = maxi(0, int(d.get("gate_best_remain_sec", 0)))
+	gate_daily_buys = maxi(0, int(d.get("gate_daily_buys", 0)))
+	gate_buy_date = str(d.get("gate_buy_date", ""))
+	gate_best_stage = maxi(0, int(d.get("gate_best_stage", 0)))
+	gate_saved_stage = maxi(1, int(d.get("gate_saved_stage", 1)))
+	gate_saved_hero = str(d.get("gate_saved_hero", "xiaohei_human"))
+	if not ["xiaohei_human", "wuxian", "luye"].has(gate_saved_hero):
+		gate_saved_hero = "xiaohei_human"
+	var raw_boons: Variant = d.get("gate_saved_boons", {})
+	gate_saved_boons = {}
+	if raw_boons is Dictionary:
+		var rb: Dictionary = raw_boons as Dictionary
+		for bk in rb.keys():
+			var bks: String = String(bk)
+			var blv: int = clampi(int(rb[bk]), 0, 3)
+			if blv > 0:
+				gate_saved_boons[bks] = blv
+	gate_saved_score = maxi(0, int(d.get("gate_saved_score", 0)))
+	gate_has_continue = bool(d.get("gate_has_continue", false))
+	if gate_saved_stage <= 1 and gate_saved_boons.is_empty():
+		gate_has_continue = false
 
 
 func _str_array(v) -> Array:
@@ -278,6 +330,18 @@ func reset_save() -> void:
 	claimed_achievements = []
 	unlocked_codex = []
 	ult_charge = 0.0
+	gate_tickets = 0
+	gate_clears = 0
+	gate_best_score = 0
+	gate_best_remain_sec = 0
+	gate_daily_buys = 0
+	gate_buy_date = ""
+	gate_best_stage = 0
+	gate_saved_stage = 1
+	gate_saved_hero = "xiaohei_human"
+	gate_saved_boons = {}
+	gate_saved_score = 0
+	gate_has_continue = false
 	_init_hero_defaults()
 	ensure_daily()
 	save_game()
@@ -661,3 +725,124 @@ func finish_heixiu() -> void:
 	heixiu_clears += 1
 	save_game()
 	changed.emit()
+
+
+func get_gate_ticket_cost() -> int:
+	return GATE_TICKET_COST
+
+
+func buy_gate_ticket() -> Dictionary:
+	var cost: int = get_gate_ticket_cost()
+	if coins < cost:
+		var miss: int = cost - coins
+		var msg: String = "金币不足，还需 %d 金币" % miss
+		toast.emit(msg, UIKit.GOLD)
+		return {"ok": false, "reason": msg}
+	var today: String = _today()
+	if gate_buy_date != today:
+		gate_buy_date = today
+		gate_daily_buys = 0
+	coins -= cost
+	gate_tickets += 1
+	gate_daily_buys += 1
+	save_game()
+	changed.emit()
+	toast.emit("成功兑换 1 张门钥（当前 %d 张）" % gate_tickets, UIKit.TEAL)
+	return {"ok": true, "reason": ""}
+
+
+func consume_gate_ticket() -> bool:
+	if gate_tickets <= 0:
+		return false
+	gate_tickets -= 1
+	save_game()
+	changed.emit()
+	return true
+
+
+func save_gate_checkpoint(stage: int, hero: String, boons: Dictionary, score_val: int) -> void:
+	var st: int = maxi(1, stage)
+	var clean_boons: Dictionary = {}
+	for bk in boons.keys():
+		var bks: String = String(bk)
+		var blv: int = clampi(int(boons[bk]), 0, 3)
+		if blv > 0:
+			clean_boons[bks] = blv
+	var h: String = hero if ["xiaohei_human", "wuxian", "luye"].has(hero) else "xiaohei_human"
+	if st > gate_best_stage:
+		gate_best_stage = st
+	gate_saved_stage = st
+	gate_saved_hero = h
+	gate_saved_boons = clean_boons
+	gate_saved_score = maxi(0, score_val)
+	gate_has_continue = (st > 1) or (not clean_boons.is_empty())
+	save_game()
+	changed.emit()
+
+
+func clear_gate_checkpoint() -> void:
+	gate_saved_stage = 1
+	gate_saved_hero = "xiaohei_human"
+	gate_saved_boons = {}
+	gate_saved_score = 0
+	gate_has_continue = false
+	save_game()
+	changed.emit()
+
+
+func finish_gate(cleared: bool, score_val: int, remain_sec: int, picked_coins: int, stage_idx: int = 1) -> Dictionary:
+	var st: int = maxi(1, stage_idx)
+	var loop_num: int = int((st - 1) / 3) + 1
+	var reward_coins: int = clampi(picked_coins, 0, GATE_MAX_COINS_PER_RUN)
+	var reward_gems: int = mini(20, int(st / 2) + loop_num)
+	var reward_fruits: int = mini(10, int(st / 3))
+	var reward_shards: int = mini(12, int((st + 1) / 2))
+	var grade: String = "C"
+	if cleared or st >= 4:
+		if cleared:
+			gate_clears += 1
+		if st >= 7 or (remain_sec >= 120 and score_val >= 2800):
+			grade = "S"
+			reward_coins = mini(GATE_MAX_COINS_PER_RUN, reward_coins + 60)
+			reward_gems += 6
+			reward_fruits += 2
+			reward_shards += 3
+		elif st >= 4 or (remain_sec >= 60 and score_val >= 1800):
+			grade = "A"
+			reward_coins = mini(GATE_MAX_COINS_PER_RUN, reward_coins + 40)
+			reward_gems += 4
+			reward_fruits += 1
+			reward_shards += 2
+		else:
+			grade = "B"
+			reward_coins = mini(GATE_MAX_COINS_PER_RUN, reward_coins + 25)
+			reward_gems += 2
+			reward_fruits += 1
+			reward_shards += 1
+		if cleared and remain_sec > gate_best_remain_sec:
+			gate_best_remain_sec = remain_sec
+	if st > gate_best_stage:
+		gate_best_stage = st
+	if score_val > gate_best_score:
+		gate_best_score = score_val
+	# 双重封顶，确保单局金币严格低于 300 门票
+	reward_coins = clampi(reward_coins, 0, GATE_MAX_COINS_PER_RUN)
+	coins += reward_coins
+	gems += reward_gems
+	xp_fruits += reward_fruits
+	hero_shards += reward_shards
+	save_game()
+	changed.emit()
+	return {
+		"cleared": cleared,
+		"grade": grade,
+		"stage": st,
+		"loop": loop_num,
+		"coins": reward_coins,
+		"gems": reward_gems,
+		"xp_fruits": reward_fruits,
+		"hero_shards": reward_shards,
+		"best_score": gate_best_score,
+		"best_stage": gate_best_stage,
+		"best_remain_sec": gate_best_remain_sec,
+	}

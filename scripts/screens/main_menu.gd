@@ -160,22 +160,34 @@ func _build() -> void:
 	hero_btn.pressed.connect(func(): navigate.emit("heroes", {}))
 	hero_info.add_child(hero_btn)
 
-	# 右列：三大模式
-	var right := UIKit.vbox(14)
-	right.custom_minimum_size = Vector2(470, 0)
+	# 右列：2×2 主模式网格 + 底部功能入口
+	var right := UIKit.vbox(12)
+	right.custom_minimum_size = Vector2(540, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_stretch_ratio = 0.95
+	right.size_flags_stretch_ratio = 1.06
 	content.add_child(right)
 
-	var mode_explore := _mode_card("探", "探险模式", "漫游六界星图 · 33 关逐关解锁", UIKit.TEAL, func(): navigate.emit("map", {"focus": "latest"}))
-	right.add_child(mode_explore)
-	var mode_battle := _mode_card("战", "闯关模式", "直进最新未通关关卡，数学即战力", UIKit.GOLD, func(): navigate.emit("battle", {"stage": GameState.latest_incomplete_stage()}))
-	right.add_child(mode_battle)
-	var mode_heixiu := _mode_card("咻", "嘿咻战记", "4×4 无尽口算飞行棋 · 14 秒极限心算", UIKit.BLUE, func(): navigate.emit("heixiu", {}))
-	right.add_child(mode_heixiu)
+	var mode_grid := GridContainer.new()
+	mode_grid.columns = 2
+	mode_grid.add_theme_constant_override("h_separation", 12)
+	mode_grid.add_theme_constant_override("v_separation", 12)
+	mode_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mode_grid.size_flags_stretch_ratio = 3.2
+	right.add_child(mode_grid)
+
+	var mode_explore := _mode_card("探", "探险模式", "漫游六界星图\n33 关逐关解锁", UIKit.TEAL, func(): navigate.emit("map", {"focus": "latest"}))
+	mode_grid.add_child(mode_explore)
+	var mode_battle := _mode_card("战", "闯关模式", "直进最新关卡\n数学即战力", UIKit.GOLD, func(): navigate.emit("battle", {"stage": GameState.latest_incomplete_stage()}))
+	mode_grid.add_child(mode_battle)
+	var mode_heixiu := _mode_card("咻", "嘿咻战记", "4×4 飞行棋\n14 秒极限心算", UIKit.BLUE, func(): navigate.emit("heixiu", {}))
+	mode_grid.add_child(mode_heixiu)
+	var mode_gate := _mode_card("门", "众生之门", "限时 5 分钟\n灵反破阵闯境", UIKit.ROSE, _open_gate_prep_modal)
+	mode_grid.add_child(mode_gate)
 
 	var small_row := UIKit.hbox(12)
 	small_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	small_row.size_flags_stretch_ratio = 0.85
 	right.add_child(small_row)
 	small_row.add_child(_mini_card("角", "角色殿堂", "解锁 · 升星 · 装备", UIKit.TEAL, func(): navigate.emit("heroes", {})))
 	small_row.add_child(_mini_card("鉴", "万象图鉴", "公式 · 角色 · 首领 · 剧情", UIKit.PURPLE, func(): navigate.emit("codex", {})))
@@ -218,30 +230,29 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 		UIKit.PANEL.b * 0.7 + accent.b * 0.30,
 		0.90)
 	var s := UIKit.cloud_box(tint, 18)
-	s.content_margin_left = 26
-	s.content_margin_right = 22
+	s.content_margin_left = 22
+	s.content_margin_right = 18
 	s.content_margin_top = 16
 	s.content_margin_bottom = 16
 	p.add_theme_stylebox_override("panel", s)
-	p.custom_minimum_size = Vector2(0, 110)
-	var row := UIKit.hbox(16)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(0, 148)
+	var row := UIKit.hbox(12)
 	p.add_child(row)
-	# 按需求去掉左侧「大字图标」，只保留标题与说明
+	# 细强调色条 + 标题与短说明（去大字图标）
 	var accent_bar := ColorRect.new()
 	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.85)
-	accent_bar.custom_minimum_size = Vector2(5, 46)
+	accent_bar.custom_minimum_size = Vector2(5, 62)
 	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(accent_bar)
-	var text_col := UIKit.vbox(2)
+	var text_col := UIKit.vbox(4)
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(text_col)
-	text_col.add_child(UIKit.label(title_text, 27, UIKit.TEXT))
-	text_col.add_child(UIKit.label(desc, 15, UIKit.MUTED))
-	var arrow := UIKit.label("›", 40, Color(accent.r, accent.g, accent.b, 0.85))
-	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(arrow)
+	text_col.add_child(UIKit.label(title_text, 23, UIKit.TEXT))
+	text_col.add_child(UIKit.label(desc, 15, UIKit.MUTED, true))
 	UIKit.clickable(p, cb, 1.02)
 	return p
 
@@ -335,3 +346,241 @@ func _process(delta: float) -> void:
 			_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
 	if _bg != null:
 		_bg.position.x = sin(_t * 0.12) * 8.0
+
+
+func _format_gate_time(sec_val: int) -> String:
+	var s: int = maxi(0, sec_val)
+	var m: int = s / 60
+	var r: int = s % 60
+	return "%02d:%02d" % [m, r]
+
+
+func _open_gate_prep_modal() -> void:
+	if has_meta("__modal_gate_prep"):
+		var prev: Variant = get_meta("__modal_gate_prep")
+		if is_instance_valid(prev):
+			(prev as Node).queue_free()
+		remove_meta("__modal_gate_prep")
+
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	add_child(layer)
+	set_meta("__modal_gate_prep", layer)
+	layer.tree_exited.connect(func():
+		if has_meta("__modal_gate_prep") and get_meta("__modal_gate_prep") == layer:
+			remove_meta("__modal_gate_prep")
+	)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(root)
+	# 高不透明度全屏遮罩，确保底层主菜单文字 0 透出
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.06, 0.06, 0.86)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	var sbx := UIKit.sb(Color(0.052, 0.118, 0.110, 1.0), 24, Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.42), 2, 24)
+	sbx.shadow_color = Color(0, 0, 0, 0.56)
+	sbx.shadow_size = 18
+	sbx.shadow_offset = Vector2(0, 8)
+	panel.add_theme_stylebox_override("panel", sbx)
+	panel.custom_minimum_size = Vector2(780, 0)
+	center.add_child(panel)
+
+	var body := UIKit.vbox(12)
+	panel.add_child(body)
+	var close_cb := func() -> void:
+		if is_instance_valid(layer):
+			layer.queue_free()
+
+	var head := UIKit.hbox(10)
+	body.add_child(head)
+	var title_l := UIKit.title("众生之门 · 入场准备", 25, GateArt.PAPER_WHITE)
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title_l)
+	var close_btn: Button = UIKit.button("关闭", UIKit.MUTED, false, 15, 38)
+	close_btn.custom_minimum_size = Vector2(78, 38)
+	close_btn.pressed.connect(close_cb)
+	head.add_child(close_btn)
+	body.add_child(UIKit.divider())
+
+	var allowed_heroes: Array[String] = ["xiaohei_human", "wuxian", "luye"]
+	var picked_state: Dictionary = {"key": GameState.hero_key}
+	if not allowed_heroes.has(String(picked_state["key"])) or not GameState.unlocked_heroes.has(String(picked_state["key"])):
+		picked_state["key"] = "xiaohei_human"
+
+	# 顶部核心资源栏：突出门钥与金币
+	var res_box := PanelContainer.new()
+	res_box.add_theme_stylebox_override("panel", UIKit.sb(Color(0.08, 0.16, 0.15, 1.0), 14, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.30), 1, 12))
+	body.add_child(res_box)
+	var status_row: HBoxContainer = UIKit.hbox(14)
+	res_box.add_child(status_row)
+	var ticket_lbl: Label = UIKit.label("", 18, UIKit.TEAL)
+	ticket_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(ticket_lbl)
+	var coin_lbl: Label = UIKit.label("", 18, UIKit.GOLD)
+	status_row.add_child(coin_lbl)
+	var buy_btn: Button = UIKit.button("兑换 1 张（%d 金币）" % GameState.get_gate_ticket_cost(), UIKit.GOLD, false, 15, 42)
+	buy_btn.custom_minimum_size = Vector2(210, 42)
+	status_row.add_child(buy_btn)
+
+	# 存档进度提示（自动校验存档角色是否已解锁，杜绝冲突矛盾）
+	var ckpt_box := PanelContainer.new()
+	ckpt_box.add_theme_stylebox_override("panel", UIKit.sb(Color(0.11, 0.15, 0.12, 1.0), 12, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.42), 1, 10))
+	body.add_child(ckpt_box)
+	var ckpt_lbl: Label = UIKit.label("", 15, UIKit.GOLD, true)
+	ckpt_box.add_child(ckpt_lbl)
+
+	var hero_title: Label = UIKit.label("出战灵使（从头开始时生效）", 15, UIKit.MUTED)
+	body.add_child(hero_title)
+	var hero_row: HBoxContainer = UIKit.hbox(10)
+	body.add_child(hero_row)
+	var hero_btns: Dictionary = {}
+
+	var role_hints: Dictionary = {
+		"xiaohei_human": "裂空穿影 · 双生灵域",
+		"wuxian": "御金剑环 · 万剑归宗",
+		"luye": "青影瞬杀 · 青影绝尘",
+	}
+
+	var action_row: HBoxContainer = UIKit.hbox(12)
+	body.add_child(action_row)
+	var continue_btn: Button = UIKit.button("", UIKit.TEAL, true, 17, 56)
+	continue_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var enter_btn: Button = UIKit.button("开启众生之门（限时 5:00）", UIKit.ROSE, true, 17, 56)
+	enter_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_row.add_child(continue_btn)
+	action_row.add_child(enter_btn)
+
+	var record_lbl: Label = UIKit.label("", 15, UIKit.MUTED, true)
+	record_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(record_lbl)
+
+	var resolved_saved_hero := func() -> String:
+		var sh: String = GameState.gate_saved_hero
+		if allowed_heroes.has(sh) and GameState.unlocked_heroes.has(sh):
+			return sh
+		return String(picked_state["key"])
+
+	var refresh_modal := func() -> void:
+		ticket_lbl.text = "门钥：%d 张" % GameState.gate_tickets
+		coin_lbl.text = "金币：%d" % GameState.coins
+		if GameState.gate_best_stage > 0 or GameState.gate_clears > 0:
+			record_lbl.text = "最高抵达 第 %d 境 · 最高分 %d · 单局金币上限 %d" % [
+				maxi(1, GameState.gate_best_stage),
+				GameState.gate_best_score,
+				GameState.GATE_MAX_COINS_PER_RUN,
+			]
+		else:
+			record_lbl.text = "四段连击 · 灵反破招 · 过境灵纹三选一（单局金币上限 180）"
+		var has_ckpt: bool = GameState.gate_has_continue
+		continue_btn.visible = has_ckpt
+		ckpt_box.visible = has_ckpt
+		if has_ckpt:
+			var eff_hero: String = String(resolved_saved_hero.call())
+			var saved_meta: Dictionary = GameData.hero(eff_hero)
+			var saved_loop: int = GateLevelBuilder.get_loop(GameState.gate_saved_stage)
+			var boon_cnt: int = GateBoons.total_picks(GameState.gate_saved_boons)
+			var fallback_note: String = "（原存档角色未解锁，已切回 %s）" % String(saved_meta.get("short", "小黑")) if eff_hero != GameState.gate_saved_hero else ""
+			ckpt_lbl.text = "存档进度：第 %d 境（第 %d 周目） · 灵使 %s · 灵纹 %d 重%s" % [
+				GameState.gate_saved_stage,
+				saved_loop,
+				String(saved_meta.get("short", eff_hero)),
+				boon_cnt,
+				fallback_note,
+			]
+			continue_btn.text = "继续第 %d 境" % GameState.gate_saved_stage
+			enter_btn.text = "从头再来（第 1 境）"
+		else:
+			enter_btn.text = "开启众生之门（限时 5:00）" if GameState.gate_tickets > 0 else "门钥不足，请先兑换"
+		for hk in hero_btns.keys():
+			var hks: String = String(hk)
+			var hb: Button = hero_btns[hks] as Button
+			var is_unlk: bool = GameState.unlocked_heroes.has(hks)
+			var is_sel: bool = hks == String(picked_state["key"])
+			var meta_d: Dictionary = GameData.hero(hks)
+			var ac: Color = meta_d.get("accent2", UIKit.TEAL) as Color
+			hb.disabled = not is_unlk
+			hb.add_theme_stylebox_override("normal", UIKit.sb(
+				Color(ac.r, ac.g, ac.b, 0.24 if is_sel else 0.08),
+				14,
+				Color(ac.r, ac.g, ac.b, 0.95 if is_sel else 0.28),
+				2 if is_sel else 1,
+				8
+			))
+			hb.add_theme_stylebox_override("disabled", UIKit.sb(Color(0.08, 0.11, 0.13, 0.92), 14, Color(1, 1, 1, 0.10), 1, 8))
+			var short_nm: String = String(meta_d.get("short", hks))
+			var sub_txt: String = String(role_hints.get(hks, "")) if is_unlk else "未解锁"
+			hb.text = "%s\n%s" % [short_nm, sub_txt]
+
+	for hk in allowed_heroes:
+		var hb: Button = UIKit.button("", UIKit.TEAL, false, 15, 72)
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var h_copy: String = hk
+		hb.pressed.connect(func():
+			if GameState.unlocked_heroes.has(h_copy):
+				picked_state["key"] = h_copy
+				var m_d: Dictionary = GameData.hero(h_copy)
+				AudioManager.play_voice(String(m_d.get("voice", "xh")), "select")
+				refresh_modal.call()
+		)
+		hero_row.add_child(hb)
+		hero_btns[h_copy] = hb
+
+	buy_btn.pressed.connect(func():
+		var res: Dictionary = GameState.buy_gate_ticket()
+		if bool(res.get("ok", false)):
+			AudioManager.play_sfx("coin_reward")
+		else:
+			AudioManager.play_sfx("wrong")
+		refresh_modal.call()
+	)
+
+	continue_btn.pressed.connect(func():
+		if GameState.gate_tickets <= 0:
+			GameState.toast.emit("请先消耗 %d 金币兑换 1 张门钥" % GameState.get_gate_ticket_cost(), UIKit.GOLD)
+			AudioManager.play_sfx("wrong")
+			return
+		if not GameState.consume_gate_ticket():
+			return
+		AudioManager.play_sfx("teleport")
+		var saved_args: Dictionary = {
+			"hero": String(resolved_saved_hero.call()),
+			"stage": GameState.gate_saved_stage,
+			"boons": GameState.gate_saved_boons.duplicate(),
+			"score": GameState.gate_saved_score,
+		}
+		close_cb.call()
+		navigate.emit("gate", saved_args)
+	)
+
+	enter_btn.pressed.connect(func():
+		if GameState.gate_tickets <= 0:
+			GameState.toast.emit("请先消耗 %d 金币兑换 1 张门钥" % GameState.get_gate_ticket_cost(), UIKit.GOLD)
+			AudioManager.play_sfx("wrong")
+			return
+		var chosen: String = String(picked_state["key"])
+		if not GameState.consume_gate_ticket():
+			return
+		GameState.clear_gate_checkpoint()
+		AudioManager.play_sfx("teleport")
+		close_cb.call()
+		navigate.emit("gate", {"hero": chosen, "stage": 1, "boons": {}, "score": 0})
+	)
+
+	refresh_modal.call()
+
+
+func handle_back() -> bool:
+	if has_meta("__modal_gate_prep"):
+		var l: Variant = get_meta("__modal_gate_prep")
+		if is_instance_valid(l):
+			(l as Node).queue_free()
+		remove_meta("__modal_gate_prep")
+		return true
+	return false

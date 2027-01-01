@@ -20,6 +20,23 @@ func _wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
 
 
+func _modal_count(screen: Control) -> int:
+	var n := 0
+	for c in screen.get_children():
+		if c is CanvasLayer and c.layer == 60:
+			n += 1
+	return n
+
+
+func _wait_idle(battle, timeout_s: float = 20.0) -> void:
+	## 等战斗的 busy 标志落回 false（怪物多段反击演出时长不固定）
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(timeout_s * 1000.0):
+		if not battle.busy:
+			return
+		await get_tree().create_timer(0.1).timeout
+
+
 func _run() -> void:
 	# ---- 判分器 ----
 	_check(MathJudge.eval_single("50", "50")["ok"], "judge: 50 == 50")
@@ -69,9 +86,9 @@ func _run() -> void:
 	_check(battle.correct_count == 1, "battle correct answer counted")
 	_check(battle.monster_hp < battle.monster_max_hp, "monster took damage")
 	_check(battle.ult_gauge >= 16.0, "ult gauge charged")
+	await _wait_idle(battle, 20.0)
 
 	# ---- 战斗：答错一题 -> 解析弹窗 ----
-	await _wait(0.6)
 	var hp_before: int = int(battle.hero_hp)
 	var q1: Dictionary = battle.current_q
 	if str(q1.get("judge", {}).get("mode", "")) == "choice":
@@ -85,12 +102,20 @@ func _run() -> void:
 	else:
 		battle._answer_values[0] = "999999"
 		battle._on_submit()
-	await _wait(2.2)
-	# 关闭解析弹窗（寻找 layer 60 的 CanvasLayer）
+	# 等解析弹窗出现（怪物反击演出变长后，不能再按固定秒数等待）
+	var t0 := Time.get_ticks_msec()
+	var saw_modal := false
+	while Time.get_ticks_msec() - t0 < 25000:
+		if _modal_count(battle) > 0:
+			saw_modal = true
+			break
+		await _wait(0.1)
+	print("[DBG] modal seen=%s after %.1fs busy=%s hp=%d" % [str(saw_modal), (Time.get_ticks_msec() - t0) / 1000.0, str(battle.busy), battle.hero_hp])
+	# 关闭解析弹窗
 	for c in battle.get_children():
 		if c is CanvasLayer and c.layer == 60:
 			c.queue_free()
-	await _wait(0.8)
+	await _wait_idle(battle, 20.0)
 	_check(battle.hero_hp == hp_before - 1, "wrong answer costs 1 heart")
 	_check(battle.combo == 0, "wrong answer resets combo")
 
@@ -98,9 +123,12 @@ func _run() -> void:
 	battle.ult_gauge = 100.0
 	battle._update_hud()
 	await _wait(0.2)
+	print("[DBG] before ult: busy=%s finished=%s gauge=%.1f playing=%s" % [str(battle.busy), str(battle.finished), battle.ult_gauge, str(battle._ult_playing)])
 	var hp_m: int = int(battle.monster_hp)
 	battle._on_ult_pressed()
-	await _wait(6.5)
+	await _wait_idle(battle, 20.0)
+	await _wait(0.4)
+	print("[DBG] after ult: busy=%s gauge=%.1f hp %d -> %d" % [str(battle.busy), battle.ult_gauge, hp_m, battle.monster_hp])
 	_check(battle.monster_hp < hp_m, "ult dealt damage")
 	_check(battle.ult_gauge < 100.0, "ult gauge consumed")
 

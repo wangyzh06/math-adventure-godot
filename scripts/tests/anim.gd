@@ -92,10 +92,19 @@ func _run() -> void:
 
 	# 受击：状态切到 hurt
 	b._monster_attack()
-	await _wait(0.55)
+	var t_hit := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t_hit < 25000:
+		if b.hero_hp < b.hero_max_hp:
+			break
+		await _wait(0.1)
 	_check(b._hero_actor.state == "hurt" or b.hero_hp < b.hero_max_hp, "hurt state or hp drop on being hit")
 
-	await _wait(2.0)
+	var t_idle := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t_idle < 25000:
+		# 直接调用 _monster_attack() 时 busy 不会被置位，改看角色/怪物自身的忙碌标志
+		if not b._hero_busy and not b._monster_busy:
+			break
+		await _wait(0.1)
 	b._finish(true)
 	await _wait(0.6)
 	_check(b.finished, "battle finished")

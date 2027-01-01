@@ -305,8 +305,8 @@ static func eval_parts(values: Array, q: Dictionary) -> Dictionary:
 	if unordered and targets.size() == 2:
 		var v0 := str(values[0]) if values.size() > 0 else ""
 		var v1 := str(values[1]) if values.size() > 1 else ""
-		var direct_ok := eval_single(v0, str(targets[0]))["ok"] and eval_single(v1, str(targets[1]))["ok"]
-		var swap_ok := eval_single(v0, str(targets[1]))["ok"] and eval_single(v1, str(targets[0]))["ok"]
+		var direct_ok: bool = bool(eval_single(v0, str(targets[0]))["ok"]) and bool(eval_single(v1, str(targets[1]))["ok"])
+		var swap_ok: bool = bool(eval_single(v0, str(targets[1]))["ok"]) and bool(eval_single(v1, str(targets[0]))["ok"])
 		var use_targets: Array = [str(targets[1]), str(targets[0])] if (swap_ok and not direct_ok) else [str(targets[0]), str(targets[1])]
 		for i in 2:
 			var vi := str(values[i]) if i < values.size() else ""

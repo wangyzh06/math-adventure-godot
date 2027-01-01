@@ -1447,8 +1447,12 @@ func _monster_attack() -> void:
 	back.tween_property(_monster_glow, "modulate:a", 0.72 if _monster_enraged else 0.48, 0.26)
 	var hero_back := create_tween()
 	hero_back.tween_property(_hero_actor, "position", home, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
-	await hero_back.finished
+	# 注意：hero_back(0.24s) 比 back(0.26s) 先结束，若先 await back 再 await hero_back，
+	# 后者的 finished 早已发出，await 会永久挂起（曾导致被打中后整场战斗卡死）。
+	if back.is_running():
+		await back.finished
+	if hero_back.is_running():
+		await hero_back.finished
 	_monster_busy = false
 	_monster_state = "idle"
 	_hero_actor.position = home

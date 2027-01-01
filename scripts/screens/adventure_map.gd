@@ -399,6 +399,17 @@ func _refresh_stage_panel() -> void:
 	_start_btn.add_theme_stylebox_override("pressed", UIKit.sb(accent.darkened(0.12) if unlocked else Color(0.16, 0.19, 0.25), 14, accent if unlocked else Color(1, 1, 1, 0.06), 1, 10))
 	_start_btn.add_theme_color_override("font_color", Color(0.03, 0.06, 0.1) if unlocked else Color(0.55, 0.6, 0.68))
 	_start_btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.6, 0.68))
+	# 预览当前选中关卡的专属怪物
+	var mon: Dictionary = GameData.monster_for_stage(sid, str(st["world"]))
+	var m_asset: String = str(mon.get("asset", "mon_fox.png"))
+	var m_tex: Texture2D = UIKit.tex(m_asset)
+	if m_tex != null:
+		_monster_img.texture = m_tex
+	var mtint: Color = mon.get("tint", Color(1, 1, 1, 1))
+	_monster_img.modulate = Color(mtint.r, mtint.g, mtint.b, 0.84)
+	var maura: Color = mon.get("aura_color", mon.get("glow", UIKit.TEAL))
+	_monster_glow.texture = UIKit.dot_tex(maura)
+	_world_badge.text = "本关镇守：%s · %s" % [str(mon.get("name", "")), str(mon.get("title", ""))]
 	# 世界宝箱
 	_refresh_world_panel()
 

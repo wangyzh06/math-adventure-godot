@@ -41,7 +41,7 @@ func _build() -> void:
 	var title_col := UIKit.vbox(0)
 	top.add_child(title_col)
 	title_col.add_child(UIKit.label("万象图鉴", 26, UIKit.TEXT))
-	title_col.add_child(UIKit.label("公式 · 角色 · 首领 · 剧情", 13, UIKit.MUTED))
+	title_col.add_child(UIKit.label("公式 · 角色 · 妖灵 · 剧情", 13, UIKit.MUTED))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
@@ -57,7 +57,7 @@ func _build() -> void:
 
 	var tabs := UIKit.hbox(10)
 	page.add_child(tabs)
-	for t in [["formula", "公式"], ["character", "角色"], ["boss", "首领"], ["story", "剧情"]]:
+	for t in [["formula", "公式"], ["character", "角色"], ["boss", "妖灵 / 首领"], ["story", "剧情"]]:
 		var b := UIKit.button(t[1], UIKit.TEAL, false, 17, 44)
 		b.custom_minimum_size = Vector2(130, 44)
 		b.pressed.connect(func(): _switch_tab(t[0]))
@@ -136,14 +136,16 @@ func _rebuild_content() -> void:
 			for c in GameData.CODEX_CHARACTERS:
 				_content.add_child(_character_card(c))
 		"boss":
-			_content.columns = 3
-			var unlocked2 := 0
-			for b in GameData.CODEX_BOSSES:
-				if GameState.unlocked_codex.has(b["id"]):
+			_content.columns = 4
+			var bosses: Array = GameData.all_codex_bosses()
+			var unlocked2: int = 0
+			for b in bosses:
+				var bd: Dictionary = b as Dictionary
+				if GameState.unlocked_codex.has(str(bd.get("id", ""))):
 					unlocked2 += 1
-			_count_label.text = "已解锁 %d/%d · 金币解锁" % [unlocked2, GameData.CODEX_BOSSES.size()]
-			for b in GameData.CODEX_BOSSES:
-				_content.add_child(_boss_card(b))
+			_count_label.text = "已解锁 %d/%d · 遭遇解锁或金币解锁" % [unlocked2, bosses.size()]
+			for b in bosses:
+				_content.add_child(_boss_card(b as Dictionary))
 		"story":
 			_content.columns = 4
 			var unlocked3 := 0
@@ -243,22 +245,40 @@ func _character_card(c: Dictionary) -> PanelContainer:
 
 
 func _boss_card(b: Dictionary) -> PanelContainer:
-	var unlocked := GameState.unlocked_codex.has(b["id"])
-	var color: Color = b["color"]
-	var p := UIKit.panel(Color(0.045, 0.075, 0.13, 0.86), 18, Color(color.r, color.g, color.b, 0.35 if unlocked else 0.15), 1, 14)
-	p.custom_minimum_size = Vector2(0, 300)
+	var bid: String = str(b.get("id", ""))
+	var unlocked: bool = GameState.unlocked_codex.has(bid)
+	var color: Color = b.get("color", UIKit.TEAL)
+	var tint: Color = b.get("tint", Color(1, 1, 1, 1))
+	var p := UIKit.panel(Color(0.045, 0.075, 0.13, 0.88), 18, Color(color.r, color.g, color.b, 0.42 if unlocked else 0.16), 1, 14)
+	p.custom_minimum_size = Vector2(0, 312)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := UIKit.vbox(5)
 	p.add_child(v)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 144)
+	v.add_child(holder)
+	var glow := TextureRect.new()
+	glow.texture = UIKit.dot_tex(color)
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.modulate = Color(1, 1, 1, 0.34 if unlocked else 0.12)
+	holder.add_child(glow)
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var img := TextureRect.new()
-	img.texture = UIKit.tex(str(b["asset"]))
+	img.texture = UIKit.tex(str(b.get("asset", "")))
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.custom_minimum_size = Vector2(0, 140)
-	img.modulate = Color(1, 1, 1, 1.0 if unlocked else 0.35)
-	v.add_child(img)
-	v.add_child(UIKit.label(str(b["name"]), 19, UIKit.TEXT))
-	v.add_child(UIKit.label("%s · %s" % [b["tag"], b["ability"]], 12, color.lightened(0.2), true))
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if unlocked:
+		img.modulate = Color(tint.r, tint.g, tint.b, 1.0)
+	else:
+		img.modulate = Color(tint.r * 0.45, tint.g * 0.45, tint.b * 0.45, 0.55)
+	holder.add_child(img)
+	img.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_child(UIKit.pill(str(b.get("faction", "")), color, 12))
+	v.add_child(UIKit.label(str(b.get("name", "")), 18, UIKit.TEXT, true))
+	v.add_child(UIKit.label("%s · %s" % [str(b.get("tag", "")), str(b.get("ability", ""))], 12, color.lightened(0.2), true))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(sp)
@@ -267,8 +287,9 @@ func _boss_card(b: Dictionary) -> PanelContainer:
 		btn.pressed.connect(func(): _show_boss(b))
 		v.add_child(btn)
 	else:
-		var btn2 := UIKit.button("解锁 · %d 金币" % int(b["cost"]), UIKit.GOLD, false, 14, 36)
-		btn2.pressed.connect(func(): _unlock(b["id"], int(b["cost"])))
+		var cost: int = int(b.get("cost", 80))
+		var btn2 := UIKit.button("解锁 · %d 金币" % cost, UIKit.GOLD, false, 14, 36)
+		btn2.pressed.connect(func(): _unlock(bid, cost))
 		v.add_child(btn2)
 	return p
 
@@ -379,16 +400,41 @@ func _show_character(c: Dictionary) -> void:
 
 
 func _show_boss(b: Dictionary) -> void:
-	var shell := UIKit.modal_shell(self, str(b["name"]), 720, 0.72, "codex_detail")
+	var shell := UIKit.modal_shell(self, str(b.get("name", "")), 760, 0.72, "codex_detail")
 	var body: VBoxContainer = shell["body"]
-	var color: Color = b["color"]
+	var color: Color = b.get("color", UIKit.TEAL)
+	var tint: Color = b.get("tint", Color(1, 1, 1, 1))
+	var row := UIKit.hbox(18)
+	body.add_child(row)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(240, 240)
+	row.add_child(holder)
+	var glow := TextureRect.new()
+	glow.texture = UIKit.dot_tex(color)
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.modulate = Color(1, 1, 1, 0.42)
+	holder.add_child(glow)
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var art := TextureRect.new()
+	art.texture = UIKit.tex(str(b.get("asset", "")))
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.modulate = Color(tint.r, tint.g, tint.b, 1.0)
+	holder.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var info := UIKit.vbox(10)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
 	var head := UIKit.hbox(10)
-	body.add_child(head)
-	head.add_child(UIKit.pill(str(b["tag"]), color, 13))
-	head.add_child(UIKit.pill(str(b["ability"]), UIKit.TEAL, 13))
-	body.add_child(UIKit.label(str(b["faction"]), 15, UIKit.MUTED))
-	body.add_child(UIKit.label(str(b["desc"]), 17, UIKit.TEXT, true))
-	body.add_child(UIKit.label("「%s」" % str(b["quote"]), 18, color.lightened(0.25), true))
+	info.add_child(head)
+	head.add_child(UIKit.pill(str(b.get("tag", "")), color, 13))
+	head.add_child(UIKit.pill(str(b.get("ability", "")), UIKit.TEAL, 13))
+	info.add_child(UIKit.label("镇守界别：%s" % str(b.get("faction", "")), 15, UIKit.MUTED))
+	info.add_child(UIKit.label(str(b.get("desc", "")), 17, UIKit.TEXT, true))
+	info.add_child(UIKit.label("「%s」" % str(b.get("quote", "")), 18, color.lightened(0.25), true))
 
 
 func _show_story(s: Dictionary) -> void:

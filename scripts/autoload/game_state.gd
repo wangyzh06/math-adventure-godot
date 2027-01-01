@@ -5,8 +5,17 @@ signal changed
 signal toast(text: String, color: Color)
 
 const SAVE_PATH := "user://math_adventure_save.json"
+const REAL_BACKUP_PATH := "user://math_adventure_real_backup.json"
+const DEBUG_SAVE_PATH := "user://math_adventure_debug_save.json"
 const MAX_LEVEL := 30
 const MAX_STARS := 5
+const WRONG_PRACTICE_REWARD_PER_Q := 15
+const WRONG_PRACTICE_DAILY_CAP := 150
+
+# 隐藏调试模式运行时状态（默认严格关闭，开启时读写隔离到影子存档）
+var debug_mode: bool = false
+var debug_battle_assist: bool = false
+var debug_full_ult: bool = false
 
 var questions: Array = []
 var stages: Array = []
@@ -58,6 +67,9 @@ var equipped_gear: Dictionary = {"charm": "c_heixiu_bell"}
 # 进度
 var stage_stars: Dictionary = {}
 var wrong_ids: Array = []
+var wrong_book: Array = []
+var wrong_practice_gold_today: int = 0
+var wrong_practice_date: String = ""
 var claimed_world_chests: Array = []
 var claimed_achievements: Array = []
 var unlocked_codex: Array = []
@@ -141,6 +153,10 @@ func _today() -> String:
 	return Time.get_date_string_from_system()
 
 
+func active_save_path() -> String:
+	return DEBUG_SAVE_PATH if debug_mode else SAVE_PATH
+
+
 func ensure_daily() -> void:
 	var t := _today()
 	if daily_date != t:
@@ -150,6 +166,9 @@ func ensure_daily() -> void:
 		daily_ult_used = 0
 		daily_heixiu_correct = 0
 		claimed_daily.clear()
+	if wrong_practice_date != t:
+		wrong_practice_date = t
+		wrong_practice_gold_today = 0
 
 
 func save_game() -> void:
@@ -171,6 +190,9 @@ func save_game() -> void:
 		"hero_levels": hero_levels, "hero_stars": hero_stars,
 		"owned_gear": owned_gear, "equipped_gear": equipped_gear,
 		"stage_stars": stage_stars, "wrong_ids": wrong_ids,
+		"wrong_book": wrong_book,
+		"wrong_practice_gold_today": wrong_practice_gold_today,
+		"wrong_practice_date": wrong_practice_date,
 		"claimed_world_chests": claimed_world_chests,
 		"claimed_achievements": claimed_achievements, "unlocked_codex": unlocked_codex,
 		"ult_charge": ult_charge,
@@ -187,16 +209,18 @@ func save_game() -> void:
 		"gate_saved_score": gate_saved_score,
 		"gate_has_continue": gate_has_continue,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var target_path: String = active_save_path()
+	var f := FileAccess.open(target_path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(data))
 		f.close()
 
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var target_path: String = active_save_path()
+	if not FileAccess.file_exists(target_path):
 		return
-	var txt := FileAccess.get_file_as_string(SAVE_PATH)
+	var txt := FileAccess.get_file_as_string(target_path)
 	var d = JSON.parse_string(txt)
 	if typeof(d) != TYPE_DICTIONARY:
 		return
@@ -255,6 +279,28 @@ func load_save() -> void:
 		for k in ss:
 			stage_stars[str(k)] = int(ss[k])
 	wrong_ids = _str_array(d.get("wrong_ids", []))
+	wrong_book = []
+	var raw_wb: Variant = d.get("wrong_book", [])
+	if raw_wb is Array:
+		var wb_arr: Array = raw_wb as Array
+		for item in wb_arr:
+			if item is Dictionary:
+				var it: Dictionary = item as Dictionary
+				wrong_book.append({
+					"key": str(it.get("key", "")),
+					"source": str(it.get("source", "explore")),
+					"world_name": str(it.get("world_name", "数字王国")),
+					"question_id": str(it.get("question_id", "")),
+					"prompt": str(it.get("prompt", "")),
+					"user_answer": str(it.get("user_answer", "")),
+					"correct_answer": str(it.get("correct_answer", "")),
+					"explain": str(it.get("explain", "")),
+					"wrong_count": maxi(1, int(it.get("wrong_count", 1))),
+					"mastered": bool(it.get("mastered", false)),
+					"updated_at": str(it.get("updated_at", "")),
+				})
+	wrong_practice_gold_today = maxi(0, int(d.get("wrong_practice_gold_today", 0)))
+	wrong_practice_date = str(d.get("wrong_practice_date", ""))
 	claimed_world_chests = _str_array(d.get("claimed_world_chests", []))
 	claimed_achievements = _str_array(d.get("claimed_achievements", []))
 	unlocked_codex = _str_array(d.get("unlocked_codex", []))
@@ -326,6 +372,9 @@ func reset_save() -> void:
 	equipped_gear = {"charm": "c_heixiu_bell"}
 	stage_stars = {}
 	wrong_ids = []
+	wrong_book = []
+	wrong_practice_gold_today = 0
+	wrong_practice_date = ""
 	claimed_world_chests = []
 	claimed_achievements = []
 	unlocked_codex = []
@@ -846,3 +895,285 @@ func finish_gate(cleared: bool, score_val: int, remain_sec: int, picked_coins: i
 		"best_stage": gate_best_stage,
 		"best_remain_sec": gate_best_remain_sec,
 	}
+
+
+# ===== 怪物图鉴自动解锁（遭遇或击败） =====
+
+func unlock_monster_codex(monster_key: String) -> void:
+	if not GameData.MONSTERS.has(monster_key):
+		return
+	var meta: Dictionary = GameData.MONSTERS[monster_key]
+	var cid: String = str(meta.get("codex_id", "boss_" + monster_key))
+	if not unlocked_codex.has(cid):
+		unlocked_codex.append(cid)
+		save_game()
+		changed.emit()
+
+
+# ===== 错题本（错题灵册） =====
+
+func record_wrong_question(entry: Dictionary) -> void:
+	ensure_daily()
+	var src: String = str(entry.get("source", "explore"))
+	var wname: String = str(entry.get("world_name", "数字王国"))
+	var qid: String = str(entry.get("question_id", ""))
+	var prompt_str: String = str(entry.get("prompt", "")).strip_edges()
+	var key: String = str(entry.get("key", ""))
+	if key == "":
+		if qid != "":
+			key = "%s:%s" % [src, qid]
+		else:
+			key = "%s:%s" % [src, prompt_str]
+	var now_str: String = Time.get_datetime_string_from_system(false, true)
+	var user_ans: String = str(entry.get("user_answer", ""))
+	var correct_ans: String = str(entry.get("correct_answer", ""))
+	var explain_str: String = str(entry.get("explain", ""))
+	if qid != "" and not wrong_ids.has(qid):
+		wrong_ids.append(qid)
+	for i in wrong_book.size():
+		var item: Dictionary = wrong_book[i] as Dictionary
+		if str(item.get("key", "")) == key:
+			item["wrong_count"] = int(item.get("wrong_count", 1)) + 1
+			item["user_answer"] = user_ans
+			if correct_ans != "":
+				item["correct_answer"] = correct_ans
+			if explain_str != "":
+				item["explain"] = explain_str
+			item["mastered"] = false
+			item["updated_at"] = now_str
+			wrong_book[i] = item
+			save_game()
+			changed.emit()
+			return
+	wrong_book.push_front({
+		"key": key,
+		"source": src,
+		"world_name": wname,
+		"question_id": qid,
+		"prompt": prompt_str,
+		"user_answer": user_ans,
+		"correct_answer": correct_ans,
+		"explain": explain_str,
+		"wrong_count": 1,
+		"mastered": false,
+		"updated_at": now_str,
+	})
+	save_game()
+	changed.emit()
+
+
+func mark_wrong_mastered(key: String) -> bool:
+	for i in wrong_book.size():
+		var item: Dictionary = wrong_book[i] as Dictionary
+		if str(item.get("key", "")) == key:
+			item["mastered"] = true
+			item["updated_at"] = Time.get_datetime_string_from_system(false, true)
+			wrong_book[i] = item
+			save_game()
+			changed.emit()
+			return true
+	return false
+
+
+func get_wrong_questions(filter_world: String = "", include_mastered: bool = false) -> Array:
+	var out: Array = []
+	for item_v in wrong_book:
+		if not (item_v is Dictionary):
+			continue
+		var item: Dictionary = item_v as Dictionary
+		var is_mastered: bool = bool(item.get("mastered", false))
+		if not include_mastered and is_mastered:
+			continue
+		if filter_world != "" and filter_world != "全部":
+			if str(item.get("world_name", "")) != filter_world:
+				continue
+		out.append(item)
+	return out
+
+
+func wrong_pending_count() -> int:
+	var count: int = 0
+	for item_v in wrong_book:
+		if item_v is Dictionary:
+			var item: Dictionary = item_v as Dictionary
+			if not bool(item.get("mastered", false)):
+				count += 1
+	return count
+
+
+func claim_wrong_practice_reward() -> int:
+	ensure_daily()
+	var remain: int = maxi(0, WRONG_PRACTICE_DAILY_CAP - wrong_practice_gold_today)
+	var grant: int = mini(WRONG_PRACTICE_REWARD_PER_Q, remain)
+	if grant > 0:
+		coins += grant
+		wrong_practice_gold_today += grant
+		save_game()
+		changed.emit()
+	return grant
+
+
+func find_question_by_id(qid: String) -> Dictionary:
+	if qid == "":
+		return {}
+	for q_v in questions:
+		if q_v is Dictionary:
+			var q: Dictionary = q_v as Dictionary
+			if str(q.get("id", "")) == qid:
+				return q
+	return {}
+
+
+func inject_sample_wrong_questions() -> void:
+	var samples: Array = [
+		{
+			"key": "dbg_sample_1", "source": "explore", "world_name": "数字王国",
+			"question_id": "", "prompt": "一件外套原价 200 元，先打八折再打九折，现价是多少元？",
+			"user_answer": "140", "correct_answer": "144",
+			"explain": "折上折要连乘：200 × 0.8 × 0.9 = 144 元，不是直接打七折。",
+		},
+		{
+			"key": "dbg_sample_2", "source": "explore", "world_name": "速度世界",
+			"question_id": "", "prompt": "甲车每小时行 60 km，乙车每小时行 40 km，两地相距 250 km 相向而行，几小时相遇？",
+			"user_answer": "3", "correct_answer": "2.5",
+			"explain": "相遇时间 = 路程和 ÷ 速度和 = 250 ÷ (60 + 40) = 2.5 小时。",
+		},
+		{
+			"key": "dbg_sample_3", "source": "explore", "world_name": "规律森林",
+			"question_id": "", "prompt": "5 支队伍进行单循环比赛（每两队赛一场），一共要赛多少场？",
+			"user_answer": "20", "correct_answer": "10",
+			"explain": "单循环场数 = n×(n−1)÷2 = 5×4÷2 = 10 场。",
+		},
+		{
+			"key": "dbg_sample_4", "source": "explore", "world_name": "空间城堡",
+			"question_id": "", "prompt": "长 5、宽 4、高 3 的长方体木箱，最多能装几个棱长为 2 的正方体？",
+			"user_answer": "7", "correct_answer": "4",
+			"explain": "不能除总体积！长宽高分别取整：⌊5/2⌋ × ⌊4/2⌋ × ⌊3/2⌋ = 2 × 2 × 1 = 4。",
+		},
+		{
+			"key": "dbg_sample_5", "source": "explore", "world_name": "逻辑迷宫",
+			"question_id": "", "prompt": "鸡兔同笼共 10 个头、28 只脚，兔子有几只？",
+			"user_answer": "6", "correct_answer": "4",
+			"explain": "假设全为鸡有 20 只脚，兔 = (28 − 20) ÷ (4 − 2) = 4 只。",
+		},
+		{
+			"key": "dbg_sample_6", "source": "heixiu", "world_name": "嘿咻口算",
+			"question_id": "", "prompt": "83 − 47",
+			"user_answer": "44", "correct_answer": "36",
+			"explain": "个位 3 减 7 不够借 1 当 13−7=6，十位 7−4=3，结果 36。",
+		},
+	]
+	for s in samples:
+		record_wrong_question(s as Dictionary)
+
+
+# ===== 隐藏调试模式（影子存档 100% 隔离真实存档） =====
+
+func enable_debug_mode() -> void:
+	if debug_mode:
+		apply_debug_max_all()
+		return
+	# 先落盘当前真实进度，并备份真实存档（已有备份不覆盖）
+	save_game()
+	if not FileAccess.file_exists(REAL_BACKUP_PATH) and FileAccess.file_exists(SAVE_PATH):
+		var raw_real: String = FileAccess.get_file_as_string(SAVE_PATH)
+		var bf := FileAccess.open(REAL_BACKUP_PATH, FileAccess.WRITE)
+		if bf != null:
+			bf.store_string(raw_real)
+			bf.close()
+	debug_mode = true
+	debug_battle_assist = false
+	debug_full_ult = false
+	apply_debug_max_all()
+	toast.emit("已进入调试模式（影子存档已隔离）", UIKit.GOLD)
+
+
+func apply_debug_max_all() -> void:
+	coins = 999999
+	points = 999999
+	gems = 99999
+	xp_fruits = 99999
+	hero_shards = 9999
+	silver_keys = 999
+	gold_keys = 999
+	gate_tickets = 999
+	level = 50
+	xp = 0
+	ult_charge = 1.0
+	unlocked_heroes = []
+	for hk in GameData.HERO_ORDER:
+		var hks: String = str(hk)
+		unlocked_heroes.append(hks)
+		hero_levels[hks] = MAX_LEVEL
+		hero_stars[hks] = MAX_STARS
+	stage_stars = {}
+	for st_v in stages:
+		if st_v is Dictionary:
+			var st: Dictionary = st_v as Dictionary
+			stage_stars[str(st.get("id", ""))] = 3
+	owned_gear = []
+	for gid in GameData.GEAR.keys():
+		owned_gear.append(str(gid))
+	equipped_gear = {
+		"weapon": "w_star_ruler",
+		"armor": "a_jade_mail",
+		"charm": "c_domain_seal",
+	}
+	unlocked_codex = []
+	for c_v in GameData.CODEX_CHARACTERS:
+		if c_v is Dictionary:
+			var cid: String = str((c_v as Dictionary).get("id", ""))
+			if cid != "" and not unlocked_codex.has(cid):
+				unlocked_codex.append(cid)
+	for b_v in GameData.all_codex_bosses():
+		if b_v is Dictionary:
+			var bid: String = str((b_v as Dictionary).get("id", ""))
+			if bid != "" and not unlocked_codex.has(bid):
+				unlocked_codex.append(bid)
+	for s_v in GameData.CODEX_STORIES:
+		if s_v is Dictionary:
+			var sid: String = str((s_v as Dictionary).get("id", ""))
+			if sid != "" and not unlocked_codex.has(sid):
+				unlocked_codex.append(sid)
+	total_correct = maxi(total_correct, 100)
+	best_combo = maxi(best_combo, 20)
+	formula_crits = maxi(formula_crits, 10)
+	checkin_count = maxi(checkin_count, 7)
+	opened_chests = maxi(opened_chests, 10)
+	save_game()
+	changed.emit()
+
+
+func disable_debug_mode() -> void:
+	if not debug_mode:
+		return
+	debug_battle_assist = false
+	debug_full_ult = false
+	debug_mode = false
+	# 如有备份则恢复真实存档文件，确保真实进度 0 污染
+	if FileAccess.file_exists(REAL_BACKUP_PATH):
+		var raw_bak: String = FileAccess.get_file_as_string(REAL_BACKUP_PATH)
+		var rf := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if rf != null:
+			rf.store_string(raw_bak)
+			rf.close()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(REAL_BACKUP_PATH))
+	# 重新读回真实存档（先清空内存容器避免影子状态残留）
+	stage_stars = {}
+	wrong_ids = []
+	wrong_book = []
+	claimed_world_chests = []
+	claimed_achievements = []
+	unlocked_codex = []
+	owned_gear = ["c_heixiu_bell"]
+	equipped_gear = {"charm": "c_heixiu_bell"}
+	hero_levels = {}
+	hero_stars = {}
+	if FileAccess.file_exists(SAVE_PATH):
+		load_save()
+	else:
+		reset_save()
+	_init_hero_defaults()
+	ensure_daily()
+	changed.emit()
+	toast.emit("已退出调试模式并恢复真实存档", UIKit.TEAL)

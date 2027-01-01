@@ -531,6 +531,16 @@ func _on_wrong(timeout: bool) -> void:
 	AudioManager.play_sfx("wrong")
 	combo = 0
 	wrong_total += 1
+	var wrong_input: String = "超时" if timeout else answer_str
+	GameState.record_wrong_question({
+		"source": "heixiu",
+		"world_name": "嘿咻口算",
+		"question_id": "",
+		"prompt": str(problem.get("expr", "")),
+		"user_answer": wrong_input,
+		"correct_answer": str(problem.get("answer", "")),
+		"explain": str(problem.get("tip", "")),
+	})
 	# 扣除上一步奖励
 	var deduct_txt := ""
 	if int(last_reward["coins"]) > 0 or int(last_reward["points"]) > 0 or int(last_reward["gems"]) > 0 or int(last_reward["xp_fruits"]) > 0:

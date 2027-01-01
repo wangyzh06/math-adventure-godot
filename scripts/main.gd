@@ -34,6 +34,9 @@ var _drag_last_y := 0.0
 var _drag_velocity := 0.0
 var _drag_momentum := 0.0
 var _momentum_target: ScrollContainer = null
+var _debug_layer: CanvasLayer = null
+var _debug_btn: Button = null
+var _debug_modal_layer: CanvasLayer = null
 
 
 func set_drag_scroll_enabled(enabled: bool) -> void:
@@ -55,6 +58,7 @@ func _ready() -> void:
 	theme = th
 	_build_overlays()
 	GameState.toast.connect(_show_toast)
+	GameState.changed.connect(refresh_debug_overlay)
 	_compute_safe_area()
 	AudioManager.play_bgm("camp")
 	switch_to("menu", {}, true)
@@ -83,6 +87,19 @@ func _compute_safe_area() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_F9 and kev.ctrl_pressed and kev.shift_pressed:
+			get_viewport().set_input_as_handled()
+			if not GameState.debug_mode:
+				GameState.enable_debug_mode()
+				refresh_debug_overlay()
+				open_debug_console()
+			elif _debug_modal_layer != null and is_instance_valid(_debug_modal_layer):
+				_close_debug_console()
+			else:
+				open_debug_console()
+			return
 	if not drag_scroll_enabled:
 		return
 	# 触摸被 emulate_mouse_from_touch 转成鼠标事件后，ScrollContainer 自带的触摸拖拽不会触发，
@@ -328,3 +345,132 @@ func _handle_back() -> void:
 		get_tree().quit()
 	else:
 		switch_to("menu", {})
+
+
+func refresh_debug_overlay() -> void:
+	if not GameState.debug_mode:
+		if _debug_btn != null and is_instance_valid(_debug_btn):
+			_debug_btn.visible = false
+		_close_debug_console()
+		return
+	if _debug_layer == null or not is_instance_valid(_debug_layer):
+		_debug_layer = CanvasLayer.new()
+		_debug_layer.layer = 105
+		add_child(_debug_layer)
+		_debug_btn = Button.new()
+		_debug_btn.text = "[DEBUG]"
+		_debug_btn.focus_mode = Control.FOCUS_NONE
+		_debug_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_debug_btn.anchor_left = 0.0
+		_debug_btn.anchor_top = 1.0
+		_debug_btn.anchor_right = 0.0
+		_debug_btn.anchor_bottom = 1.0
+		_debug_btn.offset_left = 10
+		_debug_btn.offset_bottom = -8
+		_debug_btn.offset_top = -38
+		_debug_btn.offset_right = 98
+		_debug_btn.add_theme_font_override("font", UIKit.font())
+		_debug_btn.add_theme_font_size_override("font_size", 14)
+		_debug_btn.add_theme_stylebox_override("normal", UIKit.sb(Color(0.08, 0.16, 0.14, 0.56), 8, Color(UIKit.GOLD.r, UIKit.GOLD.g, UIKit.GOLD.b, 0.65), 1, 4))
+		_debug_btn.add_theme_stylebox_override("hover", UIKit.sb(Color(0.12, 0.24, 0.20, 0.85), 8, UIKit.GOLD, 1, 4))
+		_debug_btn.add_theme_color_override("font_color", UIKit.GOLD)
+		_debug_btn.pressed.connect(open_debug_console)
+		_debug_layer.add_child(_debug_btn)
+	_debug_btn.visible = true
+
+
+func _close_debug_console() -> void:
+	if _debug_modal_layer != null and is_instance_valid(_debug_modal_layer):
+		_debug_modal_layer.queue_free()
+	_debug_modal_layer = null
+
+
+func open_debug_console() -> void:
+	_close_debug_console()
+	_debug_modal_layer = CanvasLayer.new()
+	_debug_modal_layer.layer = 110
+	add_child(_debug_modal_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_debug_modal_layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.025, 0.055, 0.052, 0.94)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(720, 0)
+	panel.add_theme_stylebox_override("panel", UIKit.sb(Color(0.055, 0.128, 0.114, 1.0), 22, Color(UIKit.GOLD.r, UIKit.GOLD.g, UIKit.GOLD.b, 0.65), 2, 26))
+	center.add_child(panel)
+	var body := UIKit.vbox(12)
+	panel.add_child(body)
+
+	var head := UIKit.hbox(10)
+	body.add_child(head)
+	var title_l := UIKit.label("隐藏调试控制台 · 影子存档隔离中", 20, UIKit.GOLD)
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title_l)
+	var close_b := UIKit.button("关闭", UIKit.MUTED, false, 15, 38)
+	close_b.custom_minimum_size = Vector2(96, 38)
+	close_b.pressed.connect(_close_debug_console)
+	head.add_child(close_b)
+
+	body.add_child(UIKit.label("当前存档：%s（真实存档已备份且零污染）" % GameState.active_save_path(), 15, UIKit.MUTED, true))
+
+	var b_max := UIKit.button("重新一键全满（资源/角色/33关/图鉴/门钥）", UIKit.GOLD, true, 16, 46)
+	b_max.pressed.connect(func():
+		GameState.apply_debug_max_all()
+		GameState.toast.emit("已重新全解锁并拉满全部资源", UIKit.GOLD)
+	)
+	body.add_child(b_max)
+
+	var b_wrong := UIKit.button("注入 6 条示例错题（测试错题本与特训）", UIKit.BLUE, false, 16, 46)
+	b_wrong.pressed.connect(func():
+		GameState.inject_sample_wrong_questions()
+		GameState.toast.emit("已注入 6 条示例错题", UIKit.BLUE)
+	)
+	body.add_child(b_wrong)
+
+	var tog_row := UIKit.hbox(12)
+	body.add_child(tog_row)
+	var b_assist := UIKit.button("战斗快捷测试：%s" % ("已开启" if GameState.debug_battle_assist else "已关闭"), UIKit.TEAL if GameState.debug_battle_assist else UIKit.MUTED, GameState.debug_battle_assist, 15, 44)
+	b_assist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_assist.pressed.connect(func():
+		GameState.debug_battle_assist = not GameState.debug_battle_assist
+		open_debug_console()
+	)
+	tog_row.add_child(b_assist)
+	var b_ult := UIKit.button("战斗奥义常满：%s" % ("已开启" if GameState.debug_full_ult else "已关闭"), UIKit.TEAL if GameState.debug_full_ult else UIKit.MUTED, GameState.debug_full_ult, 15, 44)
+	b_ult.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_ult.pressed.connect(func():
+		GameState.debug_full_ult = not GameState.debug_full_ult
+		open_debug_console()
+	)
+	tog_row.add_child(b_ult)
+
+	body.add_child(UIKit.label("众生之门跳境入口：", 16, UIKit.TEXT))
+	var gate_row := UIKit.hbox(10)
+	body.add_child(gate_row)
+	for st_num in [1, 4, 7, 10]:
+		var target_st: int = int(st_num)
+		var gb := UIKit.button("第 %d 境" % target_st, UIKit.PURPLE, false, 15, 42)
+		gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gb.pressed.connect(func():
+			_close_debug_console()
+			var gh: String = GameState.hero_key if ["xiaohei_human", "wuxian", "luye"].has(GameState.hero_key) else "xiaohei_human"
+			switch_to("gate", {"stage": target_st, "hero": gh})
+		)
+		gate_row.add_child(gb)
+
+	var b_exit := UIKit.button("退出调试模式并恢复真实存档", UIKit.ROSE, true, 16, 48)
+	b_exit.pressed.connect(func():
+		_close_debug_console()
+		GameState.disable_debug_mode()
+		refresh_debug_overlay()
+		switch_to("menu", {})
+	)
+	body.add_child(b_exit)
+

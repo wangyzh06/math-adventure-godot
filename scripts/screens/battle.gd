@@ -93,6 +93,8 @@ var _hero_actor_size := Vector2(220, 260)
 var _monster_base_pos := Vector2.ZERO
 var _hero_base_scale := Vector2.ONE
 var _monster_base_scale := Vector2.ONE
+var _monster_base_tint := Color(1.0, 1.0, 1.0, 1.0)
+var _last_user_answer := ""
 var _result_layer: CanvasLayer = null
 
 
@@ -103,14 +105,21 @@ func _ready() -> void:
 	hero_key = GameState.hero_key
 	hero_meta = GameData.hero(hero_key)
 	hero_stats = GameState.hero_stats(hero_key)
-	monster_key = GameData.WORLD_MONSTER.get(str(stage["world"]), "fox")
-	monster_meta = GameData.MONSTERS[monster_key]
-	monster_max_hp = 300 + stage_idx * 8
+	if bool(args.get("rush", false)):
+		monster_key = GameData.monster_key_for_rush(int(args.get("rush_step", stage_idx)))
+	else:
+		monster_key = GameData.monster_key_for_stage(str(stage["id"]), str(stage["world"]))
+	monster_meta = GameData.MONSTERS.get(monster_key, GameData.MONSTERS["fox"])
+	_monster_base_tint = monster_meta.get("tint", Color(1.0, 1.0, 1.0, 1.0))
+	var hp_mult: float = float(monster_meta.get("hp_mult", 1.0))
+	monster_max_hp = int(round(float(300 + stage_idx * 8) * hp_mult))
 	monster_hp = monster_max_hp
 	hero_max_hp = int(hero_stats["max_hp"])
 	hero_hp = hero_max_hp
+	# 遭遇即自动解锁该怪物图鉴档案
+	GameState.unlock_monster_codex(monster_key)
 	# 跨关继承：把上一关/上一场留下的奥义能量带进来
-	ult_gauge = clampf(GameState.ult_charge, 0.0, 1.0) * ULT_COST
+	ult_gauge = ULT_COST if GameState.debug_full_ult else clampf(GameState.ult_charge, 0.0, 1.0) * ULT_COST
 	_build()
 	AudioManager.play_bgm("battle")
 	AudioManager.play_voice(hero_meta["voice"], "select")
@@ -295,14 +304,16 @@ func _build() -> void:
 	_hero_actor.aura_strength = 1.15
 	_world_root.add_child(_hero_actor)
 
-	# 首领
+	# 首领 / 关卡怪物
 	_monster_sprite = Sprite2D.new()
-	var msheet := str(monster_meta.get("idle_sheet", ""))
+	var msheet: String = str(monster_meta.get("idle_sheet", ""))
 	if msheet != "" and UIKit.tex(msheet) != null:
 		_monster_sprite.texture = UIKit.tex(msheet)
-		_monster_sprite.hframes = int(monster_meta.get("idle_frames", 10))
+		_monster_sprite.hframes = maxi(1, int(monster_meta.get("idle_frames", 10)))
 	else:
-		_monster_sprite.texture = UIKit.tex(monster_meta["asset"])
+		_monster_sprite.texture = UIKit.tex(str(monster_meta.get("asset", "mon_fox.png")))
+		_monster_sprite.hframes = 1
+	_monster_sprite.modulate = _monster_base_tint
 	_monster_sprite.centered = true
 	_world_root.add_child(_monster_sprite)
 
@@ -363,6 +374,27 @@ func _build() -> void:
 	title_col.add_child(world_l)
 	_stage_title = UIKit.label(str(stage["title"]), 19, UIKit.TEXT)
 	title_col.add_child(_stage_title)
+	if GameState.debug_battle_assist:
+		var dbg_row := UIKit.hbox(6)
+		title_col.add_child(dbg_row)
+		var dbg_ans := UIKit.button("秒答", UIKit.GOLD, false, 12, 28)
+		dbg_ans.custom_minimum_size = Vector2(64, 28)
+		dbg_ans.pressed.connect(func():
+			if not busy and not finished:
+				busy = true
+				_handle_result({"ok": true, "bonus_crit": false})
+		)
+		dbg_row.add_child(dbg_ans)
+		var dbg_win := UIKit.button("秒过", UIKit.TEAL, false, 12, 28)
+		dbg_win.custom_minimum_size = Vector2(64, 28)
+		dbg_win.pressed.connect(func():
+			if not finished:
+				correct_count = maxi(correct_count, questions.size())
+				monster_hp = 0
+				_update_hud()
+				_finish(true)
+		)
+		dbg_row.add_child(dbg_win)
 	top.add_child(title_col)
 
 	var spacer1 := Control.new()
@@ -509,7 +541,7 @@ func _layout_characters() -> void:
 	_hero_base_pos = Vector2(sz.x * 0.24, sz.y * 0.265)
 	_monster_base_pos = Vector2(sz.x * 0.76, sz.y * 0.245)
 	var hh := sz.y * 0.36 * float(hero_meta["battle_scale"])
-	var mh := sz.y * 0.35
+	var mh := sz.y * 0.35 * float(monster_meta.get("scale_mult", 1.0))
 	_hero_actor_size = Vector2(hh * 1.15, hh * 1.08)
 	_hero_actor.size = _hero_actor_size
 	if not _hero_busy:
@@ -517,7 +549,10 @@ func _layout_characters() -> void:
 	if not _monster_busy:
 		_monster_sprite.position = _monster_base_pos
 	if _monster_sprite.texture != null:
-		_monster_base_scale = Vector2.ONE * (mh / float(_monster_sprite.texture.get_height()))
+		var frame_h: float = maxf(1.0, float(_monster_sprite.texture.get_height()))
+		var frame_w: float = maxf(1.0, float(_monster_sprite.texture.get_width()) / float(maxi(1, _monster_sprite.hframes)))
+		var fit_s: float = minf(mh / frame_h, (sz.x * 0.25) / frame_w)
+		_monster_base_scale = Vector2.ONE * fit_s
 		_monster_sprite.scale = _monster_base_scale
 	_monster_shadow.size = Vector2(mh * 0.85, mh * 0.16)
 	_monster_shadow.position = _monster_base_pos + Vector2(-_monster_shadow.size.x * 0.5, mh * 0.36)
@@ -822,6 +857,7 @@ func _on_choice(index: int) -> void:
 		return
 	busy = true
 	var letter := char(65 + index)
+	_last_user_answer = letter
 	var res := MathJudge.eval_choice(letter, current_q)
 	var target := str(current_q.get("judge", {}).get("ans", "")).strip_edges().to_upper()
 	for i in _choice_buttons.size():
@@ -858,8 +894,13 @@ func _on_submit() -> void:
 	var targets: Array = judge.get("targets", [])
 	var res: Dictionary
 	if targets.size() <= 1:
+		_last_user_answer = str(_answer_values[0]).strip_edges()
 		res = MathJudge.eval_single_question(str(_answer_values[0]), current_q)
 	else:
+		var joined_parts: PackedStringArray = PackedStringArray()
+		for av in _answer_values:
+			joined_parts.append(str(av).strip_edges())
+		_last_user_answer = "；".join(joined_parts)
 		res = MathJudge.eval_parts(_answer_values, current_q)
 	_handle_result(res)
 
@@ -876,6 +917,8 @@ func _handle_result(res: Dictionary) -> void:
 		var bonus_crit: bool = res.get("bonus_crit", false)
 		GameState.record_answer(true, bonus_crit, combo)
 		ult_gauge = minf(ULT_COST, ult_gauge + _charge_amount(bonus_crit))
+		if GameState.debug_full_ult:
+			ult_gauge = ULT_COST
 		_store_ult()
 		_update_hud()
 		AudioManager.play_sfx("correct", 1.0 + minf(0.18, float(combo) * 0.02))
@@ -896,6 +939,19 @@ func _handle_result(res: Dictionary) -> void:
 		combo = 0
 		wrong_count += 1
 		GameState.record_answer(false, false, 0)
+		var q_src: String = "rush" if bool(args.get("rush", false)) else "explore"
+		var exp_full: String = str(current_q.get("exp", "")).strip_edges()
+		if exp_full == "":
+			exp_full = str(current_q.get("key", "")).strip_edges()
+		GameState.record_wrong_question({
+			"source": q_src,
+			"world_name": str(stage.get("world", "数字王国")),
+			"question_id": str(current_q.get("id", "")),
+			"prompt": str(current_q.get("stem", current_q.get("q", ""))),
+			"user_answer": _last_user_answer,
+			"correct_answer": str(current_q.get("ans", "")),
+			"explain": exp_full,
+		})
 		_update_hud()
 		AudioManager.play_sfx("wrong")
 		await _monster_attack()
@@ -1224,6 +1280,17 @@ func _apply_impact_feel(is_crit: bool) -> void:
 		_tilt_amount = 0.009 if randf() > 0.5 else -0.009
 
 
+func _monster_rest_tint() -> Color:
+	if _monster_enraged:
+		return Color(
+			clampf(_monster_base_tint.r * 1.18, 0.0, 1.35),
+			clampf(_monster_base_tint.g * 0.78, 0.0, 1.35),
+			clampf(_monster_base_tint.b * 0.82, 0.0, 1.35),
+			1.0
+		)
+	return _monster_base_tint
+
+
 func _hit_monster(dmg: int, is_crit: bool, silent_number: bool = false) -> void:
 	monster_hp = maxi(0, monster_hp - dmg)
 	_update_hud()
@@ -1235,7 +1302,7 @@ func _hit_monster(dmg: int, is_crit: bool, silent_number: bool = false) -> void:
 	_monster_busy = true
 	_monster_state = "hurt"
 	var mp := _monster_base_pos
-	var rest_tint := Color(1.18, 0.76, 0.80, 1.0) if _monster_enraged else Color(1, 1, 1, 1)
+	var rest_tint: Color = _monster_rest_tint()
 	_monster_sprite.modulate = Color(3.0, 2.8, 2.4, 1.0) if is_crit else Color(2.4, 2.4, 2.6, 1.0)
 	var twf := create_tween()
 	twf.tween_property(_monster_sprite, "modulate", rest_tint, 0.24)
@@ -1294,7 +1361,8 @@ func _monster_attack() -> void:
 	_hero_actor.play_state("guard", false)
 	var skill_col := UIKit.ROSE if _monster_enraged else mglow
 
-	if monster_key == "fox":
+	var mstyle: String = str(monster_meta.get("fx_style", monster_key))
+	if mstyle == "fox":
 		if skill == 0:
 			# 九尾幻影弹：符文旋转 → 3 枚幻雾弹连发
 			AudioManager.play_sfx("lock_on", 0.85, 0.0)
@@ -1333,7 +1401,7 @@ func _monster_attack() -> void:
 			_fx.claw_tear(hcenter, skill_col, 170.0, 0.34)
 			AudioManager.play_sfx("whoosh", 0.85, 1.0)
 			await get_tree().create_timer(0.14).timeout
-	elif monster_key == "golem":
+	elif mstyle == "golem":
 		if skill == 0:
 			# 震岳重砸：升空蓄力 → 泰山压顶 → 双重冲击波
 			AudioManager.play_sfx("lock_on", 0.70, 1.0)
@@ -1373,7 +1441,7 @@ func _monster_attack() -> void:
 			_fx.beam(mp + Vector2(-46, 22), hcenter + Vector2(-18, 14), Color(1, 0.92, 0.52), 0.30, 12.0)
 			AudioManager.play_sfx("shatter", 1.12, 0.8)
 			await get_tree().create_timer(0.20).timeout
-	else:
+	elif mstyle == "dragon":
 		if skill == 0:
 			# 星渊龙息：昂首聚能 → 极光吐息光束
 			AudioManager.play_sfx("pounce", 0.72, 1.5)
@@ -1412,6 +1480,57 @@ func _monster_attack() -> void:
 				return
 			_fx.impact_frame(Vector2(0.26, 0.30), skill_col, 0.12)
 			_fx.shards(hcenter, skill_col, 20, 560.0, 1.15)
+	else:
+		# 新妖灵按 fx_style 施展差异化国风反击特效
+		var mlabel: String = str(monster_meta.get("element", "灵气袭扰")).split(" · ")[0] + "袭"
+		AudioManager.play_sfx("lock_on", 0.96, 0.4)
+		_fx.big_text(Vector2(mp.x, mp.y - 118), mlabel, skill_col.lightened(0.25), 32)
+		_fx.ring(mp, skill_col, 138.0, 0.32, 6.0)
+		var wu := create_tween().set_parallel(true)
+		wu.tween_property(_monster_sprite, "position", mp + Vector2(24, -22), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		wu.tween_property(_monster_sprite, "scale", _monster_base_scale * 1.12, 0.22)
+		wu.tween_property(_monster_glow, "modulate:a", 0.96, 0.22)
+		await wu.finished
+		if finished or not is_instance_valid(_hero_actor):
+			return
+		_monster_state = "attack"
+		match mstyle:
+			"claw":
+				_fx.claw_tear(hcenter, skill_col, 168.0, 0.32)
+				AudioManager.play_sfx("whoosh", 0.95, 1.0)
+			"rune":
+				_fx.rune_circle(hcenter, skill_col, 152.0, 0.42)
+				_fx.projectile(mp + Vector2(-36, 0), hcenter, skill_col, 0.22, "orb", 16.0)
+			"tether":
+				_fx.tether(mp + Vector2(-30, -8), hcenter, skill_col, 0.34)
+				_fx.ring(hcenter, skill_col, 118.0, 0.28, 5.0)
+			"slash":
+				_fx.slash(hcenter, skill_col, -0.35, 190.0, 0.28)
+				_fx.fx_slash_anim(hcenter, skill_col, 180.0, 0.26)
+				AudioManager.play_sfx("whoosh", 1.12, 0.8)
+			"portal":
+				_fx.portal(mp, skill_col, 108.0, 0.32)
+				_fx.portal(hcenter + Vector2(88, -10), skill_col, 96.0, 0.32)
+				_fx.claw_tear(hcenter, skill_col, 150.0, 0.28)
+				AudioManager.play_sfx("teleport", 0.95, 0.6)
+			"impact":
+				_fx.impact_frame(Vector2(0.28, 0.30), skill_col, 0.12)
+				_fx.ring(hcenter, skill_col, 200.0, 0.40, 10.0)
+				_fx.dust(hcenter + Vector2(40, 62), skill_col, 18)
+				AudioManager.play_sfx("shatter", 0.88, 1.0)
+			"beam":
+				_fx.beam(mp + Vector2(-42, -12), hcenter, skill_col, 0.32, 18.0)
+				_fx.speedlines(hcenter, skill_col, 0.24, 16)
+				AudioManager.play_sfx("shatter", 1.08, 0.6)
+			"dust":
+				_fx.dust(hcenter + Vector2(20, 56), skill_col, 22)
+				_fx.projectile(mp + Vector2(-36, 0), hcenter, skill_col, 0.24, "orb", 18.0)
+			_:
+				for i in 2:
+					var off_y: float = -18.0 + float(i) * 36.0
+					_fx.projectile(mp + Vector2(-40, off_y * 0.4), hcenter + Vector2(0, off_y * 0.3), skill_col, 0.22, "orb", 15.0)
+					AudioManager.play_sfx("whoosh", 1.05 + float(i) * 0.15, -0.5)
+		await get_tree().create_timer(0.22).timeout
 
 	if finished or not is_instance_valid(_hero_actor):
 		return
@@ -1438,7 +1557,7 @@ func _monster_attack() -> void:
 	if finished or not is_instance_valid(_hero_actor):
 		return
 	_cam_focus(1.0, Vector2.ZERO)
-	var rest_tint := Color(1.18, 0.76, 0.80, 1.0) if _monster_enraged else Color(1, 1, 1, 1)
+	var rest_tint: Color = _monster_rest_tint()
 	var back := create_tween().set_parallel(true)
 	back.tween_property(_monster_sprite, "position", mp, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	back.tween_property(_monster_sprite, "scale", _monster_base_scale, 0.26)
@@ -1886,35 +2005,46 @@ func _process(delta: float) -> void:
 		if _monster_sprite.hframes > 1:
 			_monster_anim_t += delta * anim_fps
 			_monster_sprite.frame = int(_monster_anim_t) % _monster_sprite.hframes
+		var mstyle: String = str(monster_meta.get("fx_style", monster_key))
 		var mx := 0.0
 		var mbob := 0.0
 		var mrot := 0.0
 		var mb := 1.0
-		if monster_key == "fox":
+		if mstyle == "fox":
 			# 九尾狐：灵动 8 字飘移 + 轻盈摇摆
 			mx = sin(_t * 1.45) * 14.0
 			mbob = sin(_t * 2.9 + 0.6) * 10.0
 			mrot = sin(_t * 1.45) * 0.036
 			mb = 1.0 + 0.028 * sin(_t * 3.1 + 0.4)
-		elif monster_key == "golem":
-			# 机关兽：厚重悬浮律动 + 机械微震
-			mx = sin(_t * 0.85) * 4.0
-			mbob = sin(_t * 1.65 + 1.0) * 6.5
-			mrot = sin(_t * 0.9) * 0.014
-			mb = 1.0 + 0.032 * sin(_t * 2.1)
-		else:
+		elif mstyle == "golem" or mstyle == "impact":
+			# 机关兽/石狮/鲁班匣：厚重悬浮律动 + 呼吸微沉
+			mx = sin(_t * 0.85) * 5.0
+			mbob = sin(_t * 1.7 + 1.0) * 7.0
+			mrot = sin(_t * 0.9) * 0.018
+			mb = 1.0 + 0.034 * sin(_t * 2.2)
+		elif mstyle == "dragon":
 			# 苍灵龙：天穹盘旋滑翔 + 翼倾角
 			mx = sin(_t * 1.15) * 18.0
 			mbob = sin(_t * 2.0 + 0.9) * 14.0
 			mrot = cos(_t * 1.15) * 0.045
 			mb = 1.0 + 0.026 * sin(_t * 2.4 + 0.8)
+		else:
+			# 全新单图妖灵：呼吸伸缩 + 轻柔浮摆 + 重心倾斜
+			mx = sin(_t * 1.55) * 11.0
+			mbob = sin(_t * 2.6 + 0.3) * 10.5
+			mrot = sin(_t * 1.55) * 0.032
+			mb = 1.0 + 0.038 * sin(_t * 2.9 + 0.5)
+		_monster_aura_timer += delta
 		if _monster_enraged:
 			mx += sin(_t * 38.0) * 2.4
 			mbob += cos(_t * 31.0) * 1.6
-			_monster_aura_timer += delta
 			if _monster_aura_timer >= 0.85 and _fx != null:
 				_monster_aura_timer = 0.0
 				_fx.ring(_monster_base_pos + Vector2(mx, mbob), UIKit.ROSE, 138.0, 0.46, 5.0)
+		elif _monster_sprite.hframes == 1 and _monster_aura_timer >= 1.75 and _fx != null:
+			_monster_aura_timer = 0.0
+			var aura_col: Color = monster_meta.get("aura_color", monster_meta.get("glow", UIKit.TEAL))
+			_fx.ring(_monster_base_pos + Vector2(mx, mbob), Color(aura_col.r, aura_col.g, aura_col.b, 0.65), 116.0, 0.55, 3.5)
 		_monster_sprite.position = _monster_base_pos + Vector2(mx, mbob)
 		_monster_sprite.rotation = mrot
 		_monster_sprite.scale = Vector2(_monster_base_scale.x * mb, _monster_base_scale.y / mb)
@@ -1922,6 +2052,9 @@ func _process(delta: float) -> void:
 			var sc := clampf(1.0 - mbob * 0.012, 0.72, 1.24)
 			_monster_shadow.scale = Vector2(sc, 1.0)
 			_monster_shadow.position.x = _monster_base_pos.x + mx - _monster_shadow.size.x * 0.5
+	if GameState.debug_full_ult and ult_gauge < ULT_COST and not finished:
+		ult_gauge = ULT_COST
+		_update_hud()
 	if _hero_glow != null:
 		_hero_glow.modulate.a = 0.36 + 0.14 * sin(_t * 2.8)
 	if _monster_glow != null and not finished:

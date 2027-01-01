@@ -134,24 +134,394 @@ const HEROES := {
 	},
 }
 
+const MONSTER_ORDER := [
+	"fox", "abacus_monkey", "bamboo_scroll_imp", "gate_spirit_blob", "abacus_jade", "scroll_gilded", "gate_flame_imp", "fox_violet", "abacus_elder",
+	"gale_swallow", "windfire_hound", "gate_thunder_puppet", "swallow_storm", "hound_frost", "thunder_overlord",
+	"bamboo_mantis", "lantern_moth", "gate_vine_stalker",
+	"spatial_owl", "armillary_lion", "golem",
+	"bagua_fox", "luban_golem", "gate_frost_wisp", "gate_armored_drone", "bagua_shadow", "luban_obsidian", "frost_crystal", "drone_sentinel", "dragon",
+	"ink_bell_fiend", "cinnabar_ape", "bell_crimson",
+]
+
+const STAGE_MONSTERS := {
+	# 数字王国 (9)
+	"KP01-A": "fox",
+	"KP01-B": "abacus_monkey",
+	"KP01-C": "bamboo_scroll_imp",
+	"KP02-A": "gate_spirit_blob",
+	"KP02-B": "abacus_jade",
+	"KP02-C": "scroll_gilded",
+	"KP03-A": "gate_flame_imp",
+	"KP03-B": "fox_violet",
+	"KP03-C": "abacus_elder",
+	# 速度世界 (6)
+	"KP04-A": "gale_swallow",
+	"KP04-B": "windfire_hound",
+	"KP04-C": "gate_thunder_puppet",
+	"KP05-A": "swallow_storm",
+	"KP05-B": "hound_frost",
+	"KP05-C": "thunder_overlord",
+	# 规律森林 (3)
+	"KP10-A": "bamboo_mantis",
+	"KP10-B": "lantern_moth",
+	"KP10-C": "gate_vine_stalker",
+	# 空间城堡 (3)
+	"KP08-A": "spatial_owl",
+	"KP08-B": "armillary_lion",
+	"KP08-C": "golem",
+	# 逻辑迷宫 (9)
+	"KP06-A": "bagua_fox",
+	"KP06-B": "luban_golem",
+	"KP06-C": "gate_frost_wisp",
+	"KP07-A": "gate_armored_drone",
+	"KP07-B": "bagua_shadow",
+	"KP07-C": "luban_obsidian",
+	"KP09-A": "frost_crystal",
+	"KP09-B": "drone_sentinel",
+	"KP09-C": "dragon",
+	# 易错试炼塔 (3)
+	"ET01-A": "ink_bell_fiend",
+	"ET01-B": "cinnabar_ape",
+	"ET01-C": "bell_crimson",
+}
+
 const MONSTERS := {
+	# ===== 原生 10 帧动画首领 (3) =====
 	"fox": {
+		"id": "fox", "codex_id": "boss_fox", "world": "数字王国",
 		"idle_sheet": "anim/mon_fox_idle_anim.png", "idle_frames": 10,
-		"name": "迷雾九尾狐", "title": "幻率之主",
+		"name": "迷雾九尾狐", "title": "幻率之主", "element": "幻雾 · 惑心",
 		"desc": "栖息在翡翠云山间的狐妖，最擅长用偷换“单位 1”与折扣陷阱迷惑旅人。",
-		"asset": "mon_fox.png", "ult_art": "ult_bg_giant.jpg", "glow": Color(0.753, 0.518, 0.988),
+		"quote": "你确定，你的单位 1 找对了吗？",
+		"asset": "mon_fox.png", "ult_art": "ult_bg_giant.jpg",
+		"glow": Color(0.753, 0.518, 0.988), "aura_color": Color(0.753, 0.518, 0.988),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.0, "hp_mult": 1.0, "fx_style": "fox", "cost": 80,
 	},
 	"golem": {
+		"id": "golem", "codex_id": "boss_golem", "world": "空间城堡",
 		"idle_sheet": "anim/mon_golem_idle_anim.png", "idle_frames": 10,
-		"name": "玄青机关兽", "title": "几何守卫",
+		"name": "玄青机关兽", "title": "几何守卫", "element": "玄铁 · 立体",
 		"desc": "镇守金辉竹林与空间城堡的古老机关，唯有看透长宽高与规律者方能击破。",
-		"asset": "mon_golem.png", "ult_art": "ult_bg_xiaohei.jpg", "glow": Color(0.204, 0.827, 0.600),
+		"quote": "长、宽、高，缺一不可。",
+		"asset": "mon_golem.png", "ult_art": "ult_bg_xiaohei.jpg",
+		"glow": Color(0.204, 0.827, 0.600), "aura_color": Color(0.204, 0.827, 0.600),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.0, "hp_mult": 1.08, "fx_style": "golem", "cost": 100,
 	},
 	"dragon": {
+		"id": "dragon", "codex_id": "boss_dragon", "world": "逻辑迷宫",
 		"idle_sheet": "anim/mon_dragon_idle_anim.png", "idle_frames": 10,
-		"name": "星渊苍灵龙", "title": "天穹终极首领",
+		"name": "星渊苍灵龙", "title": "天穹终极首领", "element": "星渊 · 逻辑",
 		"desc": "盘踞于极光星渊之巅的苍龙，掌管逻辑迷宫与易错试炼塔的终极考验。",
-		"asset": "mon_dragon.png", "ult_art": "ult_bg_wuxian.jpg", "glow": Color(0.220, 0.741, 0.973),
+		"quote": "逻辑的尽头，才是真正的星渊。",
+		"asset": "mon_dragon.png", "ult_art": "ult_bg_wuxian.jpg",
+		"glow": Color(0.220, 0.741, 0.973), "aura_color": Color(0.220, 0.741, 0.973),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.05, "hp_mult": 1.15, "fx_style": "dragon", "cost": 120,
+	},
+
+	# ===== 12 张全新国风专属怪物 PNG =====
+	"abacus_monkey": {
+		"id": "abacus_monkey", "codex_id": "boss_abacus_monkey", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "算珠灵猴", "title": "数算淘灵", "element": "玉算 · 巧思",
+		"desc": "抱持翠玉算盘跃行山涧的灵猴，拨动珠子便能将小数与百分数打乱重排。",
+		"quote": "咔哒咔哒，少算一珠可不行！",
+		"asset": "monsters/abacus_monkey.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.404, 0.902, 0.784), "aura_color": Color(0.404, 0.902, 0.784),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.02, "hp_mult": 1.0, "fx_style": "projectile", "cost": 70,
+	},
+	"bamboo_scroll_imp": {
+		"id": "bamboo_scroll_imp", "codex_id": "boss_bamboo_scroll_imp", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "墨简书灵", "title": "典籍司算", "element": "墨简 · 灵文",
+		"desc": "由古算竹简吸收灵气化形的书灵，最爱考较分数化简与比值转化。",
+		"quote": "字里行间皆有数理，读仔细了！",
+		"asset": "monsters/bamboo_scroll_imp.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.984, 0.749, 0.341), "aura_color": Color(0.984, 0.749, 0.341),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.02, "hp_mult": 1.04, "fx_style": "rune", "cost": 75,
+	},
+	"gale_swallow": {
+		"id": "gale_swallow", "codex_id": "boss_gale_swallow", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "疾风青燕", "title": "追风信使", "element": "疾风 · 行程",
+		"desc": "穿梭于翡翠云崖间的青燕，翼展掠起气流，专考相遇与追及时间。",
+		"quote": "追得上我的尾风，才算过关！",
+		"asset": "monsters/gale_swallow.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.320, 0.851, 0.960), "aura_color": Color(0.320, 0.851, 0.960),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.02, "hp_mult": 1.0, "fx_style": "slash", "cost": 75,
+	},
+	"windfire_hound": {
+		"id": "windfire_hound", "codex_id": "boss_windfire_hound", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "风火疾犬", "title": "踏焰巡使", "element": "风火 · 奔袭",
+		"desc": "四足燃着青金风火的妖犬，擅长折返跑与变速路程陷阱。",
+		"quote": "呼——先算清每段路的速度！",
+		"asset": "monsters/windfire_hound.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.984, 0.569, 0.282), "aura_color": Color(0.984, 0.569, 0.282),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.05, "fx_style": "claw", "cost": 80,
+	},
+	"bamboo_mantis": {
+		"id": "bamboo_mantis", "codex_id": "boss_bamboo_mantis", "world": "规律森林",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "竹影螳螂", "title": "翠刃棋手", "element": "木灵 · 周期",
+		"desc": "潜伏在金辉竹海中的翠刃灵妖，双镰挥出有节奏的数列剑阵。",
+		"quote": "三斩一歇，你看出下一招了吗？",
+		"asset": "monsters/bamboo_mantis.png", "ult_art": "bg_arena_bamboo.jpg",
+		"glow": Color(0.290, 0.871, 0.502), "aura_color": Color(0.290, 0.871, 0.502),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.02, "fx_style": "slash", "cost": 80,
+	},
+	"lantern_moth": {
+		"id": "lantern_moth", "codex_id": "boss_lantern_moth", "world": "规律森林",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "纹翼灯蛾", "title": "光影编纹", "element": "萤火 · 搭配",
+		"desc": "羽翼上浮现发光对称纹路的夜蛾，振翅间洒出组合与枚举光阵。",
+		"quote": "不重不漏，灯纹才会为你点亮。",
+		"asset": "monsters/lantern_moth.png", "ult_art": "bg_arena_bamboo.jpg",
+		"glow": Color(0.992, 0.840, 0.420), "aura_color": Color(0.992, 0.840, 0.420),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.02, "hp_mult": 1.04, "fx_style": "rune", "cost": 80,
+	},
+	"spatial_owl": {
+		"id": "spatial_owl", "codex_id": "boss_spatial_owl", "world": "空间城堡",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "折空夜枭", "title": "维度巡夜", "element": "折空 · 视图",
+		"desc": "双翼能折叠几何平面的夜枭，守在空间城堡高窗，考察三视图与展开图。",
+		"quote": "换个角度，体积也会开口说话。",
+		"asset": "monsters/spatial_owl.png", "ult_art": "bg_arena_bamboo.jpg",
+		"glow": Color(0.655, 0.545, 0.980), "aura_color": Color(0.655, 0.545, 0.980),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.04, "fx_style": "portal", "cost": 85,
+	},
+	"armillary_lion": {
+		"id": "armillary_lion", "codex_id": "boss_armillary_lion", "world": "空间城堡",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "浑仪石狮", "title": "镇星石卫", "element": "浑仪 · 柱体",
+		"desc": "背负古铜浑天仪环的石狮，吼声激荡球面与圆柱体积波纹。",
+		"quote": "底面积乘以高，稳如星轨！",
+		"asset": "monsters/armillary_lion.png", "ult_art": "bg_arena_bamboo.jpg",
+		"glow": Color(0.840, 0.720, 0.420), "aura_color": Color(0.840, 0.720, 0.420),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.06, "hp_mult": 1.08, "fx_style": "impact", "cost": 90,
+	},
+	"bagua_fox": {
+		"id": "bagua_fox", "codex_id": "boss_bagua_fox", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "奇门玄狐", "title": "八卦谋士", "element": "奇门 · 推理",
+		"desc": "踏着八卦步游走迷宫的玄狐，最擅长设下真假话与条件假设谜题。",
+		"quote": "若是全假设为真，破绽自现！",
+		"asset": "monsters/bagua_fox.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.753, 0.545, 0.988), "aura_color": Color(0.753, 0.545, 0.988),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.05, "fx_style": "tether", "cost": 85,
+	},
+	"luban_golem": {
+		"id": "luban_golem", "codex_id": "boss_luban_golem", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "机关鲁班匣", "title": "榫卯巧匠", "element": "榫卯 · 盈亏",
+		"desc": "由百枚玄木榫卯拼合的灵匣傀儡，每解开一道盈亏谜题便露出一格锁芯。",
+		"quote": "多退少补，差额自有解法。",
+		"asset": "monsters/luban_golem.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.957, 0.749, 0.341), "aura_color": Color(0.957, 0.749, 0.341),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.06, "hp_mult": 1.08, "fx_style": "impact", "cost": 90,
+	},
+	"ink_bell_fiend": {
+		"id": "ink_bell_fiend", "codex_id": "boss_ink_bell_fiend", "world": "易错试炼塔",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "镇魂墨钟妖", "title": "警世钟鸣", "element": "玄音 · 审题",
+		"desc": "悬于试炼塔檐下的古墨铜钟妖，专敲碎粗心旅人的单位与审题防线。",
+		"quote": "铛——看清是周长还是面积！",
+		"asset": "monsters/ink_bell_fiend.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.420, 0.860, 0.780), "aura_color": Color(0.420, 0.860, 0.780),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.05, "hp_mult": 1.1, "fx_style": "impact", "cost": 95,
+	},
+	"cinnabar_ape": {
+		"id": "cinnabar_ape", "codex_id": "boss_cinnabar_ape", "world": "易错试炼塔",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "朱砂墨魈", "title": "批注狂猿", "element": "朱砂 · 纠偏",
+		"desc": "身染朱砂印泥的塔中墨魈，手里握着红笔专门勾出错题破绽。",
+		"quote": "这里漏了加一！重算！",
+		"asset": "monsters/cinnabar_ape.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.984, 0.443, 0.522), "aura_color": Color(0.984, 0.443, 0.522),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.06, "hp_mult": 1.12, "fx_style": "claw", "cost": 100,
+	},
+
+	# ===== 6 张众生之门妖灵立绘复用 =====
+	"gate_spirit_blob": {
+		"id": "gate_spirit_blob", "codex_id": "boss_gate_spirit_blob", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "黑化灵质团", "title": "混沌灵沫", "element": "灵质 · 聚合",
+		"desc": "游离在数字裂隙中的灵质聚合体，喜欢把分子分母揉成一团迷惑双眼。",
+		"quote": "咕噜……别把我们算混啦。",
+		"asset": "gate/enemy_spirit_blob.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.540, 0.860, 0.780), "aura_color": Color(0.540, 0.860, 0.780),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 0.96, "hp_mult": 0.98, "fx_style": "dust", "cost": 65,
+	},
+	"gate_flame_imp": {
+		"id": "gate_flame_imp", "codex_id": "boss_gate_flame_imp", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "烈焰炎妖", "title": "赤火算童", "element": "烈焰 · 比例",
+		"desc": "跳动着赤金火苗的调皮小妖，火光越旺，折扣计算越容易眼花。",
+		"quote": "嘿嘿，折上折可不是直接相加！",
+		"asset": "gate/enemy_flame_imp.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.984, 0.569, 0.235), "aura_color": Color(0.984, 0.569, 0.235),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 0.98, "hp_mult": 1.02, "fx_style": "projectile", "cost": 70,
+	},
+	"gate_frost_wisp": {
+		"id": "gate_frost_wisp", "codex_id": "boss_gate_frost_wisp", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "霜晶浮灵", "title": "寒思幽火", "element": "寒冰 · 推理",
+		"desc": "悬浮在冰雾回廊间的霜晶灵体，冷静精准，吐出冻住思路的逻辑冰锥。",
+		"quote": "冷静下来，先排除不可能。",
+		"asset": "gate/enemy_frost_wisp.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.490, 0.827, 0.988), "aura_color": Color(0.490, 0.827, 0.988),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.0, "hp_mult": 1.04, "fx_style": "beam", "cost": 75,
+	},
+	"gate_vine_stalker": {
+		"id": "gate_vine_stalker", "codex_id": "boss_gate_vine_stalker", "world": "规律森林",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "藤影木妖", "title": "青藤缠阵", "element": "木藤 · 递推",
+		"desc": "以古藤为躯的林中妖灵，藤蔓每节都藏着前两项之和的秘密。",
+		"quote": "顺着藤结往下摸，规律就在其中。",
+		"asset": "gate/enemy_vine_stalker.png", "ult_art": "bg_arena_bamboo.jpg",
+		"glow": Color(0.204, 0.827, 0.560), "aura_color": Color(0.204, 0.827, 0.560),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.02, "hp_mult": 1.06, "fx_style": "tether", "cost": 80,
+	},
+	"gate_thunder_puppet": {
+		"id": "gate_thunder_puppet", "codex_id": "boss_gate_thunder_puppet", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "雷符机关傀", "title": "电掣傀儡", "element": "雷符 · 工程",
+		"desc": "以雷霆符箓驱动的机关造物，双臂转速飞快，擅长考较工程合作效率。",
+		"quote": "两队合力，效率相加别忘了倒数！",
+		"asset": "gate/enemy_thunder_puppet.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.992, 0.858, 0.278), "aura_color": Color(0.992, 0.858, 0.278),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.08, "fx_style": "beam", "cost": 85,
+	},
+	"gate_armored_drone": {
+		"id": "gate_armored_drone", "codex_id": "boss_gate_armored_drone", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "灵装重傀", "title": "铁甲枢机", "element": "灵铁 · 守阵",
+		"desc": "重甲披挂的巡逻灵傀，正面玄盾厚重，唯有抓准逻辑破绽方能击穿。",
+		"quote": "核心运算中……防线无懈可击！",
+		"asset": "gate/enemy_armored_drone.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.620, 0.780, 0.960), "aura_color": Color(0.620, 0.780, 0.960),
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale_mult": 1.04, "hp_mult": 1.08, "fx_style": "impact", "cost": 85,
+	},
+
+	# ===== 12 种高阶妖化 / 古灵变体（色温 + 缩放 + 光环 + 独立名号） =====
+	"abacus_jade": {
+		"id": "abacus_jade", "codex_id": "boss_abacus_jade", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "翡翠算猿", "title": "碧珠妙手", "element": "碧玉 · 量率",
+		"desc": "炼化碧玉灵珠后的高阶算猴，拨珠速度倍增，专设多步量率对应题。",
+		"quote": "碧珠生光，单位 1 别找岔啦！",
+		"asset": "monsters/abacus_monkey.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.204, 0.960, 0.680), "aura_color": Color(0.204, 0.960, 0.680),
+		"tint": Color(0.76, 1.06, 0.88, 1.0), "scale_mult": 1.06, "hp_mult": 1.06, "fx_style": "projectile", "cost": 80,
+	},
+	"scroll_gilded": {
+		"id": "scroll_gilded", "codex_id": "boss_scroll_gilded", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "金册墨灵", "title": "金章守卷", "element": "金墨 · 比例",
+		"desc": "镀上御金古纹的墨简典灵，展开金色卷轴考验连比与按比分配。",
+		"quote": "金卷启封，总量先拆几份？",
+		"asset": "monsters/bamboo_scroll_imp.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(1.0, 0.820, 0.320), "aura_color": Color(1.0, 0.820, 0.320),
+		"tint": Color(1.12, 0.96, 0.72, 1.0), "scale_mult": 1.08, "hp_mult": 1.08, "fx_style": "rune", "cost": 85,
+	},
+	"fox_violet": {
+		"id": "fox_violet", "codex_id": "boss_fox_violet", "world": "数字王国",
+		"idle_sheet": "anim/mon_fox_idle_anim.png", "idle_frames": 10,
+		"name": "紫雾妖狐", "title": "幽岚幻主", "element": "幽岚 · 折扣",
+		"desc": "沐浴紫岚灵雾的九尾幻狐，擅用利润率与浓度变化迷惑挑战者。",
+		"quote": "这缕紫雾里，藏着真实的原价。",
+		"asset": "mon_fox.png", "ult_art": "ult_bg_giant.jpg",
+		"glow": Color(0.880, 0.440, 0.980), "aura_color": Color(0.880, 0.440, 0.980),
+		"tint": Color(0.96, 0.78, 1.12, 1.0), "scale_mult": 1.05, "hp_mult": 1.1, "fx_style": "fox", "cost": 90,
+	},
+	"abacus_elder": {
+		"id": "abacus_elder", "codex_id": "boss_abacus_elder", "world": "数字王国",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "玄算猴王", "title": "数字界镇守", "element": "赤金 · 总算",
+		"desc": "数字王国深处的大算师，赤金算珠化作漫天流星考验综合数感。",
+		"quote": "接住这记连环算珠雨吧！",
+		"asset": "monsters/abacus_monkey.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(1.0, 0.620, 0.340), "aura_color": Color(1.0, 0.620, 0.340),
+		"tint": Color(1.12, 0.84, 0.76, 1.0), "scale_mult": 1.12, "hp_mult": 1.12, "fx_style": "impact", "cost": 95,
+	},
+	"swallow_storm": {
+		"id": "swallow_storm", "codex_id": "boss_swallow_storm", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "雷羽青燕", "title": "破空疾影", "element": "雷风 · 流水",
+		"desc": "翅羽闪烁电弧的疾风青燕，在顺流逆流间考验相对速度。",
+		"quote": "顺风借力，逆风稳心！",
+		"asset": "monsters/gale_swallow.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.320, 0.940, 1.0), "aura_color": Color(0.320, 0.940, 1.0),
+		"tint": Color(0.76, 0.96, 1.15, 1.0), "scale_mult": 1.06, "hp_mult": 1.06, "fx_style": "beam", "cost": 85,
+	},
+	"hound_frost": {
+		"id": "hound_frost", "codex_id": "boss_hound_frost", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "凛风追犬", "title": "霜蹄猎手", "element": "霜风 · 过桥",
+		"desc": "踏着寒霜奔袭的异色风火犬，专门把火车过桥与车身长度藏入题干。",
+		"quote": "别忘了算上我自己的身长！",
+		"asset": "monsters/windfire_hound.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(0.560, 0.840, 1.0), "aura_color": Color(0.560, 0.840, 1.0),
+		"tint": Color(0.78, 0.92, 1.14, 1.0), "scale_mult": 1.08, "hp_mult": 1.08, "fx_style": "claw", "cost": 90,
+	},
+	"thunder_overlord": {
+		"id": "thunder_overlord", "codex_id": "boss_thunder_overlord", "world": "速度世界",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "狂雷傀帅", "title": "速度界镇守", "element": "紫金 · 雷掣",
+		"desc": "雷符机关的统帅形态，浑身金紫雷环轰鸣，统领速度世界终极试炼。",
+		"quote": "雷动千钧，唯快与准能破之！",
+		"asset": "gate/enemy_thunder_puppet.png", "ult_art": "bg_arena_jade.jpg",
+		"glow": Color(1.0, 0.720, 0.280), "aura_color": Color(1.0, 0.720, 0.280),
+		"tint": Color(1.14, 0.90, 0.74, 1.0), "scale_mult": 1.12, "hp_mult": 1.12, "fx_style": "beam", "cost": 100,
+	},
+	"bagua_shadow": {
+		"id": "bagua_shadow", "codex_id": "boss_bagua_shadow", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "幽门影狐", "title": "暗卦迷踪", "element": "暗紫 · 排除",
+		"desc": "遁入奇门阴影中的玄狐分身，双目幽紫，设下层层排除与逆推机关。",
+		"quote": "正路走不通时，试着倒推看看。",
+		"asset": "monsters/bagua_fox.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.760, 0.420, 0.980), "aura_color": Color(0.760, 0.420, 0.980),
+		"tint": Color(0.84, 0.74, 1.14, 1.0), "scale_mult": 1.08, "hp_mult": 1.08, "fx_style": "portal", "cost": 95,
+	},
+	"luban_obsidian": {
+		"id": "luban_obsidian", "codex_id": "boss_luban_obsidian", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "玄铜鲁班尊", "title": "古铜巧尊", "element": "玄铜 · 统筹",
+		"desc": "淬炼玄铜之躯的鲁班巨匣，讲究时间统筹与最优分配方案。",
+		"quote": "同时开工，才能最短时间破局！",
+		"asset": "monsters/luban_golem.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(1.0, 0.680, 0.260), "aura_color": Color(1.0, 0.680, 0.260),
+		"tint": Color(1.12, 0.86, 0.68, 1.0), "scale_mult": 1.10, "hp_mult": 1.12, "fx_style": "impact", "cost": 100,
+	},
+	"frost_crystal": {
+		"id": "frost_crystal", "codex_id": "boss_frost_crystal", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "绯晶寒灵", "title": "镜花冰魄", "element": "绯晶 · 抽屉",
+		"desc": "折射绯红霞光的霜晶灵体，考验最不利原则与抽屉思维。",
+		"quote": "想保证成功，先算最坏情况！",
+		"asset": "gate/enemy_frost_wisp.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(1.0, 0.569, 0.720), "aura_color": Color(1.0, 0.569, 0.720),
+		"tint": Color(1.14, 0.80, 0.94, 1.0), "scale_mult": 1.06, "hp_mult": 1.08, "fx_style": "tether", "cost": 90,
+	},
+	"drone_sentinel": {
+		"id": "drone_sentinel", "codex_id": "boss_drone_sentinel", "world": "逻辑迷宫",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "巡界天枢傀", "title": "青芒哨卫", "element": "青芒 · 均分",
+		"desc": "换装青芒核心的高阶灵装重傀，精准计算平均数与移多补少。",
+		"quote": "移多补少，方得天枢平衡。",
+		"asset": "gate/enemy_armored_drone.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(0.320, 0.960, 0.880), "aura_color": Color(0.320, 0.960, 0.880),
+		"tint": Color(0.76, 1.08, 1.08, 1.0), "scale_mult": 1.10, "hp_mult": 1.12, "fx_style": "beam", "cost": 95,
+	},
+	"bell_crimson": {
+		"id": "bell_crimson", "codex_id": "boss_bell_crimson", "world": "易错试炼塔",
+		"idle_sheet": "", "idle_frames": 1,
+		"name": "劫火镇魂钟", "title": "试炼塔终极守", "element": "劫火 · 终审",
+		"desc": "塔顶绽放赤金劫火的镇魂巨钟，融合全系列易错陷阱，是终极审题大考。",
+		"quote": "最后一鸣，愿你不再落入老陷阱！",
+		"asset": "monsters/ink_bell_fiend.png", "ult_art": "bg_arena_sky.jpg",
+		"glow": Color(1.0, 0.420, 0.420), "aura_color": Color(1.0, 0.420, 0.420),
+		"tint": Color(1.16, 0.78, 0.74, 1.0), "scale_mult": 1.14, "hp_mult": 1.18, "fx_style": "impact", "cost": 120,
 	},
 }
 
@@ -266,7 +636,54 @@ static func world_color(world: String) -> Color:
 
 
 static func monster_for_world(world: String) -> Dictionary:
-	return MONSTERS[WORLD_MONSTER.get(world, "fox")]
+	var key: String = str(WORLD_MONSTER.get(world, "fox"))
+	return MONSTERS.get(key, MONSTERS["fox"])
+
+
+static func monster_key_for_stage(stage_id: String, world: String = "数字王国") -> String:
+	if STAGE_MONSTERS.has(stage_id):
+		return str(STAGE_MONSTERS[stage_id])
+	return str(WORLD_MONSTER.get(world, "fox"))
+
+
+static func monster_for_stage(stage_id: String, world: String = "数字王国") -> Dictionary:
+	var key: String = monster_key_for_stage(stage_id, world)
+	return MONSTERS.get(key, MONSTERS["fox"])
+
+
+static func monster_key_for_rush(step_idx: int) -> String:
+	if MONSTER_ORDER.is_empty():
+		return "fox"
+	var idx: int = absi(step_idx) % MONSTER_ORDER.size()
+	return str(MONSTER_ORDER[idx])
+
+
+static func all_codex_bosses() -> Array:
+	var out: Array = []
+	for key in MONSTER_ORDER:
+		var k: String = String(key)
+		if not MONSTERS.has(k):
+			continue
+		var m: Dictionary = MONSTERS[k]
+		var name_str: String = str(m.get("name", k))
+		var g_char: String = name_str.substr(name_str.length() - 1, 1) if name_str.length() > 0 else "妖"
+		out.append({
+			"id": str(m.get("codex_id", "boss_" + k)),
+			"monster_key": k,
+			"name": name_str,
+			"tag": str(m.get("title", "妖灵")),
+			"ability": str(m.get("element", "灵气 · 试炼")),
+			"faction": str(m.get("world", "数字王国")),
+			"desc": str(m.get("desc", "")),
+			"quote": str(m.get("quote", "")),
+			"asset": str(m.get("asset", "")),
+			"glyph": g_char,
+			"color": m.get("glow", UIKit.TEAL),
+			"tint": m.get("tint", Color(1, 1, 1, 1)),
+			"scale_mult": float(m.get("scale_mult", 1.0)),
+			"cost": int(m.get("cost", 80)),
+		})
+	return out
 
 
 static func hero(key: String) -> Dictionary:

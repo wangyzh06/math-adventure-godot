@@ -45,6 +45,13 @@ static func for_hero(hero_key: String) -> CharacterAnimProfile:
 					{"kf": "run_00",    "dur": 0.07, "dx": 14.0, "dy": -8.0,  "sq": Vector2(1.15, 0.89), "rot": 6.0, "ghost": true},
 					{"kf": "a1_strike", "dur": 0.06, "dx": 20.0, "dy": -10.0, "sq": Vector2(1.18, 0.88), "rot": 7.0, "ghost": true},
 				],
+				&"jump": [
+					{"kf": "a2_kick_hit", "dur": 0.22, "dx": 6.0, "dy": -14.0, "sq": Vector2(0.92, 1.12), "rot": 6.0, "cancel": true},
+					{"kf": "a1_strike",   "dur": 0.24, "dx": 8.0, "dy": -10.0, "sq": Vector2(0.96, 1.06), "rot": -2.0, "cancel": true},
+				],
+				&"fall": [
+					{"kf": "a1_strike", "dur": 0.22, "dx": 4.0, "dy": -6.0, "sq": Vector2(0.94, 1.08), "rot": -4.0, "cancel": true},
+				],
 				&"attack_01": [
 					{"kf": "a1_prep",      "dur": 0.11, "dx": -14.0, "dy": 7.0,  "sq": Vector2(1.15, 0.87), "rot": -4.0},
 					{"kf": "a1_strike",    "dur": 0.12, "dx": 30.0,  "dy": -2.0, "sq": Vector2(1.18, 0.90), "rot": 5.0, "ghost": true, "hit": 0, "weight": 0.40, "fin": false, "hitstop": 0.050, "vfx": "vfx_wire_slash", "vpos": Vector2(142, -165), "vs0": 0.32, "vs1": 1.02, "vfx2": "vfx_lock_shatter", "vpos2": Vector2(154, -168)},
@@ -109,6 +116,13 @@ static func for_hero(hero_key: String) -> CharacterAnimProfile:
 					{"kf": "run_00",   "dur": 0.07, "dx": 14.0, "dy": -14.0, "sq": Vector2(1.14, 0.90), "rot": 5.5, "ghost": true},
 					{"kf": "a1_blade", "dur": 0.07, "dx": 22.0, "dy": -12.0, "sq": Vector2(1.17, 0.89), "rot": 6.5, "ghost": true},
 				],
+				&"jump": [
+					{"kf": "ult_seal", "dur": 0.24, "dx": 0.0, "dy": -18.0, "sq": Vector2(0.95, 1.07), "rot": 4.0, "cancel": true},
+					{"kf": "a1_blade", "dur": 0.24, "dx": 6.0, "dy": -14.0, "sq": Vector2(0.98, 1.04), "rot": -2.0, "cancel": true},
+				],
+				&"fall": [
+					{"kf": "ult_seal", "dur": 0.24, "dx": 0.0, "dy": -10.0, "sq": Vector2(0.96, 1.06), "rot": -3.0, "cancel": true},
+				],
 				&"attack_01": [
 					{"kf": "a1_prep",  "dur": 0.12, "dx": -10.0, "dy": -4.0, "sq": Vector2(1.09, 0.93), "rot": -2.5},
 					{"kf": "a1_blade", "dur": 0.13, "dx": 26.0,  "dy": -6.0, "sq": Vector2(1.16, 0.92), "rot": 3.5, "ghost": true, "hit": 0, "weight": 0.42, "fin": false, "hitstop": 0.054, "vfx": "vfx_silver_slash", "vpos": Vector2(150, -162), "vs0": 0.34, "vs1": 1.06, "vfx2": "vfx_metal_rings", "vpos2": Vector2(120, -164)},
@@ -171,6 +185,13 @@ static func for_hero(hero_key: String) -> CharacterAnimProfile:
 				&"dash": [
 					{"kf": "a1_pounce", "dur": 0.06, "dx": 16.0, "dy": -26.0, "sq": Vector2(1.18, 0.86), "rot": 5.0, "ghost": true},
 					{"kf": "run_00",    "dur": 0.05, "dx": 10.0, "dy": -8.0,  "sq": Vector2(1.14, 0.90), "rot": 3.0, "ghost": true},
+				],
+				&"jump": [
+					{"kf": "a1_pounce", "dur": 0.22, "dx": 6.0, "dy": -24.0, "sq": Vector2(0.92, 1.12), "rot": 6.0, "cancel": true},
+					{"kf": "victory",   "dur": 0.22, "dx": 4.0, "dy": -18.0, "sq": Vector2(0.96, 1.06), "rot": -2.0, "cancel": true},
+				],
+				&"fall": [
+					{"kf": "victory", "dur": 0.22, "dx": 2.0, "dy": -12.0, "sq": Vector2(0.96, 1.06), "rot": -4.0, "cancel": true},
 				],
 				&"attack_01": [
 					{"kf": "a1_prep",   "dur": 0.10, "dx": -14.0, "dy": 9.0,   "sq": Vector2(1.22, 0.78), "rot": -5.0, "tremble": true},

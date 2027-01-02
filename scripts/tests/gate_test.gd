@@ -117,7 +117,8 @@ func _test_combat_and_looping() -> void:
 		await get_tree().physics_frame
 	var p: GatePlayer = gate._player
 	_check(p.max_hp == 120 and is_equal_approx(GatePlayer.INVULN_TIME, 1.50), "xiaohei max_hp == 120 and invuln == 1.5s")
-	_check(is_equal_approx(GatePlayer.PARRY_WINDOW, 0.26), "parry window widened to 0.26s")
+	_check(is_equal_approx(GatePlayer.PARRY_WINDOW, 0.15), "parry window tightened to 0.15s")
+	_check(GatePlayer.DASH_CD >= 0.65 and is_equal_approx(GatePlayer.DASH_DUR, 0.14), "dash cooldown >= 0.65s and invuln == 0.14s")
 	_check(p.get_hurt_rect().size.x <= 54.5 and p.get_hurt_rect().size.y <= 94.5, "player hurtbox scaled & shrunk ~18% for fairness")
 	var ww_b0: float = float(gate._level_data.get("world_width", 0.0))
 	_check(ww_b0 >= 10400.0 and ww_b0 <= 12800.0, "biome 0 map lengthened to 10400-12800px (got %.0f)" % ww_b0)
@@ -139,7 +140,7 @@ func _test_combat_and_looping() -> void:
 	HitstopController.clear()
 	p.trigger_dash()
 	await get_tree().physics_frame
-	_check(p.is_dashing and p.is_parry_active(), "dash cancels slash and opens 0.26s parry window")
+	_check(p.is_dashing and p.is_parry_active(), "dash cancels slash and opens 0.15s parry window")
 
 	# 可变跳高 + 五段动画状态与缩放
 	HitstopController.clear()
@@ -160,6 +161,28 @@ func _test_combat_and_looping() -> void:
 	p.trigger_jump_release()
 	_check(p.velocity.y > vy_rise * 0.65, "variable jump release cuts upward velocity (before=%.1f after=%.1f)" % [vy_rise, p.velocity.y])
 
+	# 空中骨骼动态验证（上升提膝 vs 下落伸展）
+	var rig: CharacterRigV2 = p._visual._hero_anim._v2_rig
+	if rig != null:
+		p._visual.play_action("jump", true, true)
+		p.global_position = Vector2(180.0, 220.0)
+		p.velocity = Vector2(0.0, -420.0)
+		p._visual.set_air_phase("rise", -420.0)
+		await get_tree().process_frame
+		for _i in 10:
+			rig._update_smooth_skeleton(0.04)
+		var pose_rise: Dictionary = rig.get_cur_pose()
+		p.global_position = Vector2(180.0, 220.0)
+		p.velocity = Vector2(0.0, 420.0)
+		p._visual.set_air_phase("fall", 420.0)
+		await get_tree().process_frame
+		for _i in 10:
+			rig._update_smooth_skeleton(0.04)
+		var pose_fall: Dictionary = rig.get_cur_pose()
+		var thigh_diff: float = absf(float(pose_rise.get("th_f", 0.0)) - float(pose_fall.get("th_f", 0.0)))
+		var arm_diff: float = absf(float(pose_rise.get("ua_b", 0.0)) - float(pose_fall.get("ua_b", 0.0)))
+		_check(thigh_diff > 18.0 and arm_diff > 40.0, "jump rig limbs dynamically transition rise->fall (thigh_diff=%.1f arm_diff=%.1f)" % [thigh_diff, arm_diff])
+
 	# 二段跳清除下坠惯性 + 直身踏云（无 360° 旋转）+ 2 圈踏云气环与 3 道残影
 	p.global_position = Vector2(180.0, 260.0)
 	p.velocity = Vector2(0.0, 280.0)
@@ -176,6 +199,16 @@ func _test_combat_and_looping() -> void:
 	_check(p.velocity.y < -450.0 and p._visual.get_air_visual_state() == "double", "double jump clears fall vel and enters cloud leap state (vy=%.1f state=%s)" % [p.velocity.y, p._visual.get_air_visual_state()])
 	_check(dj_rot_deg <= 12.0, "double jump stays upright with no 360-deg rigid spin (rot=%.1f deg)" % dj_rot_deg)
 	_check(p._visual._cloud_rings.size() >= 2 and p._visual._afterimages.size() >= 3, "double jump spawns 2 cloud rings and 3 afterimages")
+
+	# 防卡跳姿硬性回归：落地后持续右跑 10 帧，HeroAnim.state == "run" 且底层 != "jump"/"fall"
+	p.global_position = Vector2(180.0, 540.0)
+	p.velocity = Vector2(240.0, 0.0)
+	p.set_input_override(true, 1.0, false)
+	for _i in 10:
+		await get_tree().physics_frame
+	p.set_input_override(false, 0.0, false)
+	var eff_after_land: String = p._visual.get_effective_state()
+	_check(p._visual._hero_anim.state == "run" and eff_after_land == "run", "landing and running exits jump pose cleanly (outer=%s eff=%s)" % [p._visual._hero_anim.state, eff_after_land])
 
 	# 空中滞空微调（最多 3 次）
 	p.global_position = Vector2(180.0, 260.0)
@@ -211,11 +244,11 @@ func _test_combat_and_looping() -> void:
 	_check(took_spike and p.hp == 92 and p.velocity.y < -250.0, "hazard spike deals 8 dmg and pops hero upward")
 	_check(gate._hp_trail_val >= 99.9 and gate._hp_trail_delay > 0.25, "HP white buffer holds previous value for 0.35s delay")
 
-	# 灵反弹反飞弹：2.2x 反射 + 回 35 灵力 + 回 10 HP + 重置瞬步冷却
+	# 灵反重平衡验证：窗口 0.15s、0 HP 回血、+18 灵力、1.5x 反射、0.22s 冷却重置、0.32s 无敌
 	p.hp = 80
 	p.spirit = 0.0
-	p._dash_cd_t = 0.35
-	p._parry_t = 0.26
+	p._dash_cd_t = 0.65
+	p._parry_t = GatePlayer.PARRY_WINDOW
 	gate._projectiles.clear()
 	gate._projectiles.append({
 		"pos": p.global_position + Vector2(0.0, -56.0),
@@ -231,8 +264,19 @@ func _test_combat_and_looping() -> void:
 	gate._update_projectiles(0.016, p.get_hurt_rect())
 	HitstopController.clear()
 	_check(gate._projectiles.size() == 1 and bool(gate._projectiles[0]["from_player"]), "deflect reflects enemy projectile")
-	_check((gate._projectiles[0]["vel"] as Vector2).x > 0.0, "reflected projectile reverses direction")
-	_check(p.spirit >= 35.0 and p.hp == 90 and is_zero_approx(p._dash_cd_t), "deflect restores 35 spirit, +10 HP, and resets dash cooldown")
+	_check((gate._projectiles[0]["vel"] as Vector2).x > 0.0 and int(gate._projectiles[0]["dmg"]) == 54, "reflected projectile reverses at 1.5x multiplier (dmg=%d)" % int(gate._projectiles[0]["dmg"]))
+	_check(is_equal_approx(p.spirit, 18.0) and p.hp == 80 and is_equal_approx(p._dash_cd_t, 0.22), "deflect restores +18 spirit, 0 HP, and resets dash cooldown to 0.22s")
+
+	# Boss 2.5s 灵反硬直内置冷却验证
+	var test_boss := GateBoss.new()
+	gate.add_child(test_boss)
+	test_boss.setup("fengxi", Vector2(400.0, 540.0), 80.0, 900.0, 540.0, 1)
+	test_boss.active = true
+	test_boss._state = "windup"
+	_check(test_boss.try_parry_stun(), "boss accepts first parry stun")
+	test_boss._state = "windup"
+	_check(not test_boss.try_parry_stun(), "boss rejects second parry stun during 2.5s ICD")
+	test_boss.queue_free()
 
 	# 回血灵珠吸附拾取（+15 HP）
 	p.hp = 70
@@ -246,7 +290,7 @@ func _test_combat_and_looping() -> void:
 	p._knock_t = 0.0
 	_check(p.trigger_art() and is_equal_approx(p.spirit, 15.0), "spirit art consumes 35 spirit")
 
-	# 满灵力灵域终结：图层 >= 40、清弹幕、无敌保护、播完正确清理
+	# 满灵力灵域终结 + 动态 UltPortraitActor 多帧运动/着色器变化断言
 	gate._projectiles.append({
 		"pos": Vector2(400.0, 400.0),
 		"vel": Vector2(-180.0, 0.0),
@@ -261,7 +305,25 @@ func _test_combat_and_looping() -> void:
 	p.spirit = 100.0
 	_check(p.trigger_art() and is_zero_approx(p.spirit), "full spirit triggers finisher and consumes 100 spirit")
 	_check(gate._ult_active and gate._iai_layer.layer >= 40 and p.cinematic_invuln, "finisher activates DomainFinishLayer >= 40 with cinematic invuln")
-	_check(gate._shock_rect != null and gate._iai_add_canvas != null and gate._iai_top_canvas != null, "finisher shader shockwave rect, additive canvas, and top cut-in canvas exist")
+	_check(gate._shock_rect != null and gate._iai_add_canvas != null and gate._iai_top_canvas != null and gate._iai_text_canvas != null, "finisher shader shockwave rect, additive canvas, band canvas, and text canvas exist")
+	_check(gate._ult_portrait_actor != null and is_instance_valid(gate._ult_portrait_actor), "finisher spawns dynamic UltPortraitActor")
+	if gate._ult_portrait_actor != null:
+		var actor: UltPortraitActor = gate._ult_portrait_actor
+		actor.tick(0.18)
+		var p1_pos: Vector2 = actor.get_main_position()
+		var p1_sc: Vector2 = actor.get_main_scale()
+		var p1_rot: float = actor.get_main_rotation()
+		var p1_time: float = float(actor.get_shader_param("u_time"))
+		var p1_glint: float = float(actor.get_shader_param("u_glint_pos"))
+		actor.tick(0.54)
+		var p2_pos: Vector2 = actor.get_main_position()
+		var p2_sc: Vector2 = actor.get_main_scale()
+		var p2_rot: float = actor.get_main_rotation()
+		var p2_time: float = float(actor.get_shader_param("u_time"))
+		var p2_glint: float = float(actor.get_shader_param("u_glint_pos"))
+		var p2_aberr: float = float(actor.get_shader_param("u_aberration"))
+		_check(p1_pos.distance_to(p2_pos) > 1.0 or p1_sc.distance_to(p2_sc) > 0.03 or absf(p1_rot - p2_rot) > 0.2, "UltPortraitActor transforms continuously across delta frames")
+		_check(p2_time > p1_time and absf(p2_glint - p1_glint) > 0.2 and p2_aberr > 0.0, "UltPortraitActor shader time, glint_pos, and aberration animate dynamically")
 	_check(gate._avatar_ctrl != null and gate._boon_bar_ctrl != null, "HUD circular hero avatar slot and mini boon bar exist")
 	_check(gate._hud_root.modulate.a <= 0.12 and gate._touch._root.modulate.a <= 0.12, "HUD and touch controls fade <= 0.12 during finisher")
 	_check(gate._banner_label.modulate.a <= 0.01, "ordinary banner cleared during finisher to prevent ghost text")
@@ -271,7 +333,7 @@ func _test_combat_and_looping() -> void:
 			enemy_proj_left += 1
 	_check(enemy_proj_left == 0, "finisher clears all enemy projectiles")
 	gate._clear_ult_state()
-	_check(not gate._ult_active and not p.cinematic_invuln, "finisher cleanup clears active state and invuln")
+	_check(not gate._ult_active and not p.cinematic_invuln and gate._ult_portrait_actor == null, "finisher cleanup clears active state, invuln, and dynamic portrait actor")
 	_check(is_equal_approx(gate._hud_root.modulate.a, 1.0) and is_equal_approx(gate._touch._root.modulate.a, 1.0), "HUD and touch controls restore to alpha 1.0 after finisher")
 	_check(not gate._shock_rect.visible, "shockwave shader rect hidden after finisher cleanup")
 

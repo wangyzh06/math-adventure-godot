@@ -46,6 +46,8 @@ var _shock_mat: ShaderMaterial = null
 var _iai_canvas: Node2D
 var _iai_add_canvas: Node2D = null
 var _iai_top_canvas: Node2D = null
+var _iai_text_canvas: Node2D = null
+var _ult_portrait_actor: UltPortraitActor = null
 var _iai_t: float = 0.0
 var _ult_active: bool = false
 var _ult_t: float = 0.0
@@ -177,6 +179,11 @@ func _clear_ult_state() -> void:
 		_shock_rect.visible = false
 	if _iai_add_canvas != null and is_instance_valid(_iai_add_canvas):
 		_iai_add_canvas.queue_redraw()
+	if _ult_portrait_actor != null and is_instance_valid(_ult_portrait_actor):
+		_ult_portrait_actor.queue_free()
+		_ult_portrait_actor = null
+	if _iai_text_canvas != null and is_instance_valid(_iai_text_canvas):
+		_iai_text_canvas.queue_redraw()
 	if _iai_top_canvas != null and is_instance_valid(_iai_top_canvas):
 		_iai_top_canvas.queue_redraw()
 	if _iai_canvas != null and is_instance_valid(_iai_canvas):
@@ -282,9 +289,15 @@ func _build_layers() -> void:
 	_iai_layer.add_child(_iai_add_canvas)
 
 	_iai_top_canvas = Node2D.new()
-	_iai_top_canvas.name = "UltTopCutinCanvas"
+	_iai_top_canvas.name = "UltTopBandCanvas"
 	_iai_top_canvas.draw.connect(_draw_ult_cutin_top)
 	_iai_layer.add_child(_iai_top_canvas)
+
+	_iai_text_canvas = Node2D.new()
+	_iai_text_canvas.name = "UltCutinTextCanvas"
+	_iai_text_canvas.z_index = 4
+	_iai_text_canvas.draw.connect(_draw_ult_cutin_text)
+	_iai_layer.add_child(_iai_text_canvas)
 
 
 func _seed_weather() -> void:
@@ -787,6 +800,11 @@ func _physics_process(delta: float) -> void:
 			_iai_add_canvas.queue_redraw()
 		if _iai_top_canvas != null:
 			_iai_top_canvas.queue_redraw()
+		if _iai_text_canvas != null:
+			_iai_text_canvas.queue_redraw()
+		if _ult_portrait_actor != null and is_instance_valid(_ult_portrait_actor):
+			_ult_portrait_actor.tick(delta)
+			_ult_portrait_actor.visible = _ult_t < 0.88
 		if _shake_t > 0.0 and _camera != null:
 			_shake_t = maxf(0.0, _shake_t - delta)
 			_camera.offset = Vector2(sin(_elapsed * 78.0), cos(_elapsed * 69.0)) * _shake_mag * clampf(_shake_t * 3.0, 0.0, 1.0)
@@ -1142,7 +1160,7 @@ func _update_projectiles(delta: float, p_hurt: Rect2) -> void:
 		else:
 			if rect.intersects(p_hurt):
 				if _player.is_parry_active():
-					var mult: float = 2.2 * (1.4 if hero_key == "luye" else 1.0)
+					var mult: float = GatePlayer.PARRY_REFLECT_MULT * (1.25 if hero_key == "luye" else 1.0)
 					pr["from_player"] = true
 					pr["vel"] = -vel * 1.45
 					pr["dmg"] = int(round(36.0 * mult))
@@ -1271,6 +1289,9 @@ func _on_parry_succeeded(pos: Vector2, _reflect_mult: float) -> void:
 	_add_score(160)
 	_show_banner("灵反！", GateArt.GOLD, 0.72)
 	_spawn_float_text(pos + Vector2(0.0, -28.0), "灵反！", GateArt.CYAN.lerp(GateArt.GOLD, 0.45), 24)
+	for b in [_elite_boss, _final_boss]:
+		if b != null and is_instance_valid(b) and not b.is_dead() and b.active and absf(b.global_position.x - pos.x) < 280.0:
+			b.try_parry_stun()
 	var tp_lv: int = GateBoons.get_level(boons, "thunder_parry")
 	if tp_lv > 0:
 		for en in _enemies:
@@ -1965,12 +1986,25 @@ func _start_ult_cinematic(hk: String, pos: Vector2, move_nm: String) -> void:
 	if _shock_rect != null:
 		_shock_rect.visible = false
 
-	# 优先通过 ResourceLoader.exists() 加载工程内奥义立绘
+	# 优先加载奥义动态立绘（四层纵深：速度线灵压 + 双残影回声 + 护脸风动流光 Shader + 前景专属粒子）
 	var ult_path: String = "res://assets/images/ult_%s.png" % hk
 	if ResourceLoader.exists(ult_path):
 		_ult_portrait = load(ult_path) as Texture2D
 	else:
 		_ult_portrait = null
+	if _ult_portrait_actor != null and is_instance_valid(_ult_portrait_actor):
+		_ult_portrait_actor.queue_free()
+		_ult_portrait_actor = null
+	if _iai_layer != null:
+		_ult_portrait_actor = UltPortraitActor.new()
+		_ult_portrait_actor.name = "GateUltPortraitActor"
+		_ult_portrait_actor.position = Vector2(vp.x * 0.10, vp.y * 0.33 + 176.0 - 340.0 + 48.0)
+		_ult_portrait_actor.set_manual_tick(true)
+		_iai_layer.add_child(_ult_portrait_actor)
+		if _iai_text_canvas != null and is_instance_valid(_iai_text_canvas):
+			_iai_layer.move_child(_iai_text_canvas, -1)
+		_ult_portrait_actor.setup(hk, Vector2(340.0, 340.0), 0.86, false, true)
+		_ult_portrait_actor.visible = true
 
 	# 记录屏幕内敌人坐标供大招星芒斩击定点爆开
 	_ult_enemy_screen_pts.clear()
@@ -2577,7 +2611,6 @@ func _draw_ult_cutin_top() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x < 100.0:
 		vp = Vector2(1280.0, 720.0)
-	var font_obj: Font = UIKit.font()
 	var theme_c: Color = GateArt.CYAN if _ult_hero == "xiaohei_human" else (GateArt.GOLD if _ult_hero == "wuxian" else Color(0.40, 0.96, 0.72))
 	var p_in: float = clampf(t / 0.15, 0.0, 1.0)
 	var ease_in: float = 1.0 - pow(1.0 - p_in, 3.0)
@@ -2586,25 +2619,36 @@ func _draw_ult_cutin_top() -> void:
 	if ba <= 0.01:
 		return
 
-	# 统一高燃水墨笔刷暗底条（位于最顶层，绝不被任何特效压住，且无重影）
+	# 统一高燃水墨笔刷暗底条（位于动态立绘后方、核心特效之上）
 	var band_y: float = vp.y * 0.33
 	var band_h: float = 176.0
 	_iai_top_canvas.draw_rect(Rect2(0.0, band_y, vp.x, band_h), Color(0.025, 0.068, 0.072, ba * 0.92))
 	_iai_top_canvas.draw_rect(Rect2(0.0, band_y + 10.0, vp.x, band_h - 20.0), Color(0.04, 0.11, 0.11, ba * 0.48))
 	_iai_top_canvas.draw_line(Vector2(0.0, band_y), Vector2(vp.x, band_y), Color(theme_c.r, theme_c.g, theme_c.b, ba), 3.6, true)
 	_iai_top_canvas.draw_line(Vector2(0.0, band_y + band_h), Vector2(vp.x, band_y + band_h), Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, ba), 3.6, true)
-	# 左侧按原图比例切入奥义立绘
-	if _ult_portrait != null:
-		var tw: float = maxf(1.0, float(_ult_portrait.get_width()))
-		var th: float = maxf(1.0, float(_ult_portrait.get_height()))
-		var ph: float = 340.0
-		var pw: float = ph * (tw / th)
-		var px: float = lerpf(-pw - 24.0, vp.x * 0.14, ease_in)
-		_iai_top_canvas.draw_texture_rect(_ult_portrait, Rect2(px, band_y + band_h - ph + 56.0, pw, ph), false, Color(1.0, 1.0, 1.0, ba))
-	# 主招式书法大字 + 「灵域终结」副标（同一暗底条内，清晰无重影）
-	var title_x: float = lerpf(vp.x * 0.72, vp.x * 0.43, ease_in)
-	_iai_top_canvas.draw_string(font_obj, Vector2(title_x + 3.0, band_y + 108.0), _ult_move_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color(0.01, 0.02, 0.02, ba * 0.96))
-	_iai_top_canvas.draw_string(font_obj, Vector2(title_x, band_y + 105.0), _ult_move_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, ba))
-	_iai_top_canvas.draw_line(Vector2(title_x, band_y + 122.0), Vector2(title_x + 286.0, band_y + 122.0), Color(theme_c.r, theme_c.g, theme_c.b, ba * 0.85), 2.4, true)
-	_iai_top_canvas.draw_string(font_obj, Vector2(title_x + 4.0, band_y + 154.0), "灵域终结", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(theme_c.r, theme_c.g, theme_c.b, ba * 0.96))
 
+
+func _draw_ult_cutin_text() -> void:
+	if _iai_text_canvas == null or (not _ult_active and _iai_t <= 0.0):
+		return
+	var t: float = _ult_t
+	if t >= 0.86:
+		return
+	var vp: Vector2 = get_viewport_rect().size
+	if vp.x < 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var font_obj: Font = UIKit.font()
+	var theme_c: Color = GateArt.CYAN if _ult_hero == "xiaohei_human" else (GateArt.GOLD if _ult_hero == "wuxian" else Color(0.40, 0.96, 0.72))
+	var p_in: float = clampf(t / 0.15, 0.0, 1.0)
+	var ease_in: float = 1.0 - pow(1.0 - p_in, 3.0)
+	var p_out: float = 1.0 - clampf((t - 0.62) / 0.24, 0.0, 1.0)
+	var ba: float = ease_in * p_out
+	if ba <= 0.01:
+		return
+	# 最顶层招式书法大字 + 「灵域终结」副标（位于动态立绘之上，清晰无遮挡、无重影）
+	var band_y: float = vp.y * 0.33
+	var title_x: float = lerpf(vp.x * 0.72, vp.x * 0.43, ease_in)
+	_iai_text_canvas.draw_string(font_obj, Vector2(title_x + 3.0, band_y + 108.0), _ult_move_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color(0.01, 0.02, 0.02, ba * 0.96))
+	_iai_text_canvas.draw_string(font_obj, Vector2(title_x, band_y + 105.0), _ult_move_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, ba))
+	_iai_text_canvas.draw_line(Vector2(title_x, band_y + 122.0), Vector2(title_x + 286.0, band_y + 122.0), Color(theme_c.r, theme_c.g, theme_c.b, ba * 0.85), 2.4, true)
+	_iai_text_canvas.draw_string(font_obj, Vector2(title_x + 4.0, band_y + 154.0), "灵域终结", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(theme_c.r, theme_c.g, theme_c.b, ba * 0.96))

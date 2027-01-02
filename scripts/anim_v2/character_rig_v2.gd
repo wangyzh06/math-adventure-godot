@@ -24,6 +24,7 @@ const STATE_PRIORITY := {
 	&"walk": 10,
 	&"run": 15,
 	&"dash": 20,
+	&"fall": 28,
 	&"jump": 30,
 	&"attack_01": 40,
 	&"attack_02": 50,
@@ -43,6 +44,7 @@ const LEGACY_MAP := {
 	"walk": &"walk",
 	"run": &"run",
 	"dash": &"dash",
+	"fall": &"fall",
 	"jump": &"jump",
 	"combo": &"combo",
 	"skill": &"seal",
@@ -61,13 +63,19 @@ const LEGACY_MAP := {
 	"ultimate": &"ultimate",
 }
 
-## 骨骼平滑动作库（用于 idle / walk / guard / victory 及未挂载逐帧时兜底）
+## 骨骼平滑动作库（用于 idle / walk / jump / fall / guard / victory 及未挂载逐帧时兜底）
 const WALK_POSES := [
 	{"torso": 5.0, "head": -3.0, "ear": 3.0,  "cord": 5.0,  "ua_f": 22.0,  "fa_f": -16.0, "ua_b": -22.0, "fa_b": -14.0, "th_f": -24.0, "sh_f": 8.0,  "th_b": 22.0,  "sh_b": 14.0, "by": 0.0},
 	{"torso": 6.0, "head": -4.0, "ear": 6.0,  "cord": 8.0,  "ua_f": 6.0,   "fa_f": -12.0, "ua_b": -6.0,  "fa_b": -12.0, "th_f": -4.0,  "sh_f": 10.0, "th_b": 6.0,   "sh_b": 26.0, "by": -5.0},
 	{"torso": 5.0, "head": -3.0, "ear": 3.0,  "cord": 5.0,  "ua_f": -22.0, "fa_f": -14.0, "ua_b": 22.0,  "fa_b": -16.0, "th_f": 22.0,  "sh_f": 14.0, "th_b": -24.0, "sh_b": 8.0,  "by": 0.0},
 	{"torso": 6.0, "head": -4.0, "ear": 6.0,  "cord": 8.0,  "ua_f": -6.0,  "fa_f": -12.0, "ua_b": 6.0,   "fa_b": -12.0, "th_f": 6.0,   "sh_f": 26.0, "th_b": -4.0,  "sh_b": 10.0, "by": -5.0},
 ]
+
+# 四段式空中轻功姿态（消除僵硬人字站立感）
+const JUMP_RISE_POSE := {"torso": 13.0, "head": -8.0, "ear": 18.0,  "cord": 24.0,  "ua_f": -76.0,  "fa_f": -64.0, "ua_b": 48.0,  "fa_b": -28.0, "th_f": -58.0, "sh_f": 70.0, "th_b": 28.0, "sh_b": 28.0, "by": -6.0}
+const JUMP_APEX_POSE := {"torso": 3.0,  "head": -2.0, "ear": 10.0,  "cord": 14.0,  "ua_f": -46.0,  "fa_f": -38.0, "ua_b": 26.0,  "fa_b": -24.0, "th_f": -36.0, "sh_f": 44.0, "th_b": 18.0, "sh_b": 34.0, "by": -4.0}
+const JUMP_FALL_POSE := {"torso": -2.0, "head": 3.0,  "ear": -14.0, "cord": -20.0, "ua_f": -110.0, "fa_f": -24.0, "ua_b": -84.0, "fa_b": -32.0, "th_f": -26.0, "sh_f": 22.0, "th_b": 12.0, "sh_b": 20.0, "by": -2.0}
+const JUMP_LAND_POSE := {"torso": 9.0,  "head": -6.0, "ear": -6.0,  "cord": 8.0,   "ua_f": -28.0,  "fa_f": -42.0, "ua_b": 20.0,  "fa_b": -36.0, "th_f": -32.0, "sh_f": 54.0, "th_b": 24.0, "sh_b": 46.0, "by": 12.0}
 
 const GUARD_POSE := {"torso": 8.0, "head": -6.0, "ear": -10.0, "cord": 4.0, "ua_f": -68.0, "fa_f": -76.0, "ua_b": -46.0, "fa_b": -78.0, "th_f": -22.0, "sh_f": 22.0, "th_b": 22.0, "sh_b": 10.0, "by": 6.0}
 const VICTORY_KEYS := [
@@ -110,6 +118,9 @@ var _accent2 := Color(0.369, 0.918, 0.831)
 var _squash := Vector2.ONE
 var _target_squash := Vector2.ONE
 var _cur_pose: Dictionary = {}
+var _air_phase: String = "rise"
+var _air_vy: float = 0.0
+var _land_pose_t: float = 0.0
 
 # 节点层级
 var _shadow: Sprite2D
@@ -496,13 +507,34 @@ func reset_pools() -> void:
 			vs.set_meta("life", 0.0)
 
 
+func set_air_phase(phase: String, vy: float = 0.0) -> void:
+	_air_vy = vy
+	if phase == "land":
+		_land_pose_t = 0.10
+		_air_phase = "land"
+	elif phase == "rise" or phase == "apex" or phase == "fall":
+		_air_phase = phase
+	else:
+		if vy < -90.0:
+			_air_phase = "rise"
+		elif vy > 90.0:
+			_air_phase = "fall"
+		else:
+			_air_phase = "apex"
+
+
+func get_cur_pose() -> Dictionary:
+	return _cur_pose.duplicate()
+
+
 func play_state(raw_state, is_loop: bool = true, force: bool = false) -> bool:
 	var target: StringName = LEGACY_MAP.get(str(raw_state), StringName(str(raw_state)))
 	if not STATE_PRIORITY.has(target):
 		target = fallback_state
 	var cur_p := int(STATE_PRIORITY.get(current_state, 0))
 	var nxt_p := int(STATE_PRIORITY.get(target, 0))
-	if not force and target != current_state and nxt_p < cur_p and not _cancel_open:
+	var can_cancel_air: bool = (current_state == &"jump" or current_state == &"fall") and (target == &"idle" or target == &"walk" or target == &"run" or target == &"dash")
+	if not force and target != current_state and nxt_p < cur_p and not _cancel_open and not can_cancel_air:
 		_buffered_state = target
 		_buffered_ttl = INPUT_BUFFER_TTL
 		return false
@@ -514,7 +546,7 @@ func play_state(raw_state, is_loop: bool = true, force: bool = false) -> bool:
 	_manual_frame = false
 	_state_t = 0.0
 	_frame_idx = 0
-	_cancel_open = false
+	_cancel_open = (target == &"jump" or target == &"fall")
 	_action_uid += 1
 	_emitted_hits.clear()
 	_emitted_vfx.clear()
@@ -719,8 +751,11 @@ func _update_sakuga_timeline(delta: float) -> void:
 
 
 func _update_smooth_skeleton(delta: float) -> void:
+	if _land_pose_t > 0.0:
+		_land_pose_t = maxf(0.0, _land_pose_t - delta)
 	var target: Dictionary = {}
 	var expr := ""
+	var use_angle_lerp := false
 	match current_state:
 		&"idle":
 			var b := sin(_elapsed * 2.5)
@@ -734,6 +769,22 @@ func _update_smooth_skeleton(delta: float) -> void:
 			var sm := frac * frac * (3.0 - 2.0 * frac) # smoothstep 丝滑过渡！
 			for k in WALK_POSES[i0]:
 				target[k] = lerpf(float(WALK_POSES[i0][k]), float(WALK_POSES[i1][k]), sm)
+		&"jump", &"fall":
+			use_angle_lerp = true
+			if _land_pose_t > 0.0:
+				target = JUMP_LAND_POSE
+			elif _air_phase == "rise" or _air_vy < -90.0:
+				target = JUMP_RISE_POSE
+			elif _air_phase == "fall" or _air_vy > 90.0:
+				target = JUMP_FALL_POSE
+			else:
+				target = JUMP_APEX_POSE
+			# 细微风动抖振，保持空中活态
+			var air_sway: float = sin(_elapsed * 11.0)
+			var dyn_target: Dictionary = target.duplicate()
+			dyn_target["ear"] = float(target["ear"]) + air_sway * 4.5
+			dyn_target["cord"] = float(target["cord"]) + air_sway * 6.0
+			target = dyn_target
 		&"guard":
 			target = GUARD_POSE
 		&"victory":
@@ -751,10 +802,16 @@ func _update_smooth_skeleton(delta: float) -> void:
 		_:
 			target = WALK_POSES[0]
 
-	# 平滑阻尼追踪目标姿态（消除僵硬跳变！）
-	var alpha := minf(1.0, delta * 15.0)
+	# 平滑阻尼追踪目标姿态（空中关节用 lerp_angle 消除僵硬跳变！）
+	var alpha := minf(1.0, delta * (18.0 if use_angle_lerp else 15.0))
 	for k in target:
-		_cur_pose[k] = lerpf(float(_cur_pose.get(k, target[k])), float(target[k]), alpha)
+		var ks: String = String(k)
+		var cur_v: float = float(_cur_pose.get(k, target[k]))
+		var tgt_v: float = float(target[k])
+		if use_angle_lerp and ks != "by" and ks != "bx":
+			_cur_pose[k] = rad_to_deg(lerp_angle(deg_to_rad(cur_v), deg_to_rad(tgt_v), alpha))
+		else:
+			_cur_pose[k] = lerpf(cur_v, tgt_v, alpha)
 	_apply_side_pose(_cur_pose, expr)
 
 

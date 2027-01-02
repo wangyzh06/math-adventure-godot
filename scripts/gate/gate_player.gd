@@ -35,11 +35,14 @@ const JUMP_BUFFER: float = 0.14
 const ACTION_BUFFER: float = 0.15
 const INVULN_TIME: float = 1.50
 const DASH_SPEED: float = 820.0
-const DASH_DUR: float = 0.16
-const DASH_CD: float = 0.38
-const PARRY_WINDOW: float = 0.26
-const PARRY_HEAL_HP: int = 10
-const PARRY_SPIRIT_GAIN: float = 35.0
+const DASH_DUR: float = 0.14
+const DASH_CD: float = 0.68
+const PARRY_WINDOW: float = 0.15
+const PARRY_SUCCESS_CD: float = 0.22
+const PARRY_INVULN: float = 0.32
+const PARRY_HEAL_HP: int = 0
+const PARRY_SPIRIT_GAIN: float = 18.0
+const PARRY_REFLECT_MULT: float = 1.5
 const AIR_HANG_VY: float = -115.0
 const MAX_AIR_HANGS: int = 3
 const SPIRIT_MAX: float = 100.0
@@ -182,7 +185,7 @@ func _max_air_dashes() -> int:
 
 func get_dash_cooldown() -> float:
 	var lv: int = GateBoons.get_level(boons, "swift_step")
-	return maxf(0.16, DASH_CD * (1.0 - float(lv) * 0.18))
+	return maxf(0.34, DASH_CD * (1.0 - float(lv) * 0.15))
 
 
 func get_dash_cd_ratio() -> float:
@@ -275,12 +278,13 @@ func try_deflect(from_pos: Vector2) -> bool:
 	if not is_parry_active():
 		return false
 	_parry_t = 0.0
-	_dash_cd_t = 0.0
-	_invuln_t = maxf(_invuln_t, 0.42)
+	_dash_cd_t = PARRY_SUCCESS_CD
+	_invuln_t = maxf(_invuln_t, PARRY_INVULN)
 	add_spirit(PARRY_SPIRIT_GAIN)
-	heal(PARRY_HEAL_HP)
+	if PARRY_HEAL_HP > 0:
+		heal(PARRY_HEAL_HP)
 	HitstopController.trigger(0.068, 1.0)
-	var reflect_mult: float = 2.2 * (1.4 if hero_key == "luye" else 1.0)
+	var reflect_mult: float = PARRY_REFLECT_MULT * (1.25 if hero_key == "luye" else 1.0)
 	parry_succeeded.emit(global_position + Vector2(float(facing) * 20.0, -44.0), reflect_mult)
 	fx_requested.emit("ring", from_pos, GateArt.GOLD, 98.0)
 	sfx_requested.emit("metal_ring", 1.35)
@@ -340,7 +344,7 @@ func _execute_dash() -> bool:
 	_dash_t = DASH_DUR
 	_dash_cd_t = get_dash_cooldown()
 	_parry_t = PARRY_WINDOW
-	_invuln_t = maxf(_invuln_t, DASH_DUR + 0.04)
+	_invuln_t = maxf(_invuln_t, DASH_DUR)
 	is_dashing = true
 	if GateBoons.get_level(boons, "swift_step") > 0:
 		_swift_crit_ready = true
@@ -788,7 +792,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# 落地缓冲（按瞬时速度分轻/重落地）与奔跑脚底尘点
+	# 落地缓冲（按瞬时速度分轻/重落地）+ 显式 force 交接 run/idle（杜绝卡死在跳姿）
 	if not was_on_floor and is_on_floor() and not _plunge_active:
 		var heavy: bool = _last_air_vy >= 540.0
 		fx_requested.emit("dust", global_position + Vector2(-12.0, -4.0), GateArt.PAPER_WHITE, 1.45 if heavy else 1.0)
@@ -796,12 +800,15 @@ func _physics_process(delta: float) -> void:
 		sfx_requested.emit("impact" if heavy else "click", 0.72 if heavy else 0.90)
 		if _visual != null:
 			_visual.trigger_landing(_last_air_vy)
+			if _knock_t <= 0.0 and not is_dashing and _attack_t <= 0.0 and not cinematic_invuln:
+				var land_st: String = "run" if absf(velocity.x) > 15.0 else "idle"
+				_visual.play_action(land_st, true, true)
 		_last_air_vy = 0.0
 	elif is_on_floor() and absf(velocity.x) > 120.0 and _dust_cd <= 0.0:
 		_dust_cd = 0.14
 		fx_requested.emit("dust", global_position + Vector2(-float(facing) * 14.0, -4.0), GateArt.PAPER_WHITE, 0.72)
 
-	# 五段式动作视觉同步
+	# 五段式动作视觉同步 + 落地每帧自愈兜底（杜绝底层停留在 jump/fall）
 	if _visual != null:
 		_visual.set_facing(facing)
 		_visual.set_flags(is_crouching, is_dashing, is_parry_window, _sword_aura_t > 0.0)
@@ -816,8 +823,13 @@ func _physics_process(delta: float) -> void:
 		elif absf(velocity.x) > 36.0 and is_on_floor():
 			_visual.play_action("run", true)
 		elif not is_on_floor():
-			_visual.play_action("jump", true)
+			_visual.play_action("jump" if velocity.y <= 90.0 else "fall", true)
 		else:
 			_visual.play_action("idle", true)
+		# 每帧自愈兜底：已接地且非攻击/瞬闪/受击/大招锁定时，若底层仍停留在 jump/fall 则强切 run/idle
+		if is_on_floor() and _attack_t <= 0.0 and not is_dashing and _knock_t <= 0.0 and not cinematic_invuln and not is_crouching:
+			var eff: String = _visual.get_effective_state()
+			if eff == "jump" or eff == "fall":
+				_visual.play_action("run" if absf(velocity.x) > 15.0 else "idle", true, true)
 		_visual.tick(delta, _invuln_t > 0.0, velocity, is_on_floor())
 

@@ -10,7 +10,7 @@ var _mat: ShaderMaterial
 var _flash: ColorRect
 var _accent: Color
 var _sz: Vector2
-var _ult_img: TextureRect
+var _portrait_actor: UltPortraitActor = null
 var _name_label: Label
 var _quote_label: Label
 var _playing := false
@@ -51,55 +51,7 @@ func play(hero_key: String) -> void:
 	_root.add_child(grad)
 	grad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# 角色奥义特写
-	_ult_img = TextureRect.new()
-	_ult_img.texture = UIKit.tex(meta["ult_img"])
-	_ult_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_ult_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_ult_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ult_img.modulate = Color(1, 1, 1, 0)
-	_root.add_child(_ult_img)
-	_ult_img.size = Vector2(_sz.x * 0.52, _sz.y * 0.96)
-	_ult_img.position = Vector2(_sz.x * 0.56, _sz.y * 0.02)
-	_ult_img.pivot_offset = _ult_img.size * 0.5
-	var tw_img := create_tween().set_parallel(true)
-	tw_img.tween_property(_ult_img, "modulate:a", 1.0, 0.40).set_delay(0.18)
-	tw_img.tween_property(_ult_img, "position:x", _sz.x * 0.47, 0.55).set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw_img.tween_property(_ult_img, "scale", Vector2(1.05, 1.05), 2.6).set_delay(0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-	# 左侧装饰条
-	var bar := ColorRect.new()
-	bar.color = Color(_accent.r, _accent.g, _accent.b, 0.9)
-	bar.position = Vector2(54, _sz.y * 0.255)
-	bar.size = Vector2(6, _sz.y * 0.30)
-	_root.add_child(bar)
-	bar.modulate.a = 0.0
-	create_tween().tween_property(bar, "modulate:a", 1.0, 0.3).set_delay(0.35)
-
-	var sub := UIKit.label("奥义 · %s" % meta["short"], 19, Color(1, 1, 1, 0.78))
-	sub.position = Vector2(78, _sz.y * 0.22)
-	_root.add_child(sub)
-	sub.modulate.a = 0.0
-	create_tween().tween_property(sub, "modulate:a", 1.0, 0.3).set_delay(0.4)
-
-	_name_label = UIKit.title(str(meta["ult"]), 52, Color(1, 1, 1))
-	_name_label.position = Vector2(78, _sz.y * 0.265)
-	_name_label.size = Vector2(_sz.x * 0.5, 80)
-	_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_name_label.modulate.a = 0.0
-	_root.add_child(_name_label)
-	var tw_name := create_tween().set_parallel(true)
-	tw_name.tween_property(_name_label, "modulate:a", 1.0, 0.32).set_delay(0.40)
-	tw_name.tween_property(_name_label, "position:x", 78.0, 0.4).from(60.0).set_delay(0.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	_quote_label = UIKit.label("「%s」" % meta["ult_quote"], 23, _accent.lightened(0.15))
-	_quote_label.position = Vector2(80, _sz.y * 0.265 + 96)
-	_quote_label.size = Vector2(_sz.x * 0.48, 40)
-	_quote_label.modulate.a = 0.0
-	_root.add_child(_quote_label)
-	create_tween().tween_property(_quote_label, "modulate:a", 1.0, 0.35).set_delay(0.62)
-
-	# 冲击波 shader
+	# 冲击波 shader（置于动态立绘与标题之下，避免高光冲淡文字与人物轮廓）
 	var sr := ColorRect.new()
 	sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sr.color = Color(1, 1, 1, 1)
@@ -113,6 +65,55 @@ func play(hero_key: String) -> void:
 	_mat.set_shader_parameter("u_progress", 0.0)
 	_mat.set_shader_parameter("u_intensity", 1.0)
 	sr.material = _mat
+
+	# 角色动态奥义立绘（四层纵深：灵压速度线 + 双残影回声 + 护脸风动流光 Shader + 前景专属粒子）
+	_portrait_actor = UltPortraitActor.new()
+	_portrait_actor.name = "UltPortraitActor"
+	_portrait_actor.position = Vector2(_sz.x * 0.45, _sz.y * 0.06)
+	_portrait_actor.set_manual_tick(true)
+	_root.add_child(_portrait_actor)
+	_portrait_actor.setup(hero_key, Vector2(_sz.x * 0.50, _sz.y * 0.88), 3.45, true, false)
+
+	# 左侧装饰条
+	var bar := ColorRect.new()
+	bar.color = Color(_accent.r, _accent.g, _accent.b, 0.9)
+	bar.position = Vector2(54, _sz.y * 0.255)
+	bar.size = Vector2(6, _sz.y * 0.30)
+	_root.add_child(bar)
+	bar.modulate.a = 0.0
+	create_tween().tween_property(bar, "modulate:a", 1.0, 0.3).set_delay(0.35)
+
+	var sub := UIKit.label("奥义 · %s" % meta["short"], 19, Color(1, 1, 1, 0.88))
+	sub.position = Vector2(78, _sz.y * 0.22)
+	sub.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.92))
+	sub.add_theme_constant_override("shadow_offset_x", 2)
+	sub.add_theme_constant_override("shadow_offset_y", 2)
+	_root.add_child(sub)
+	sub.modulate.a = 0.0
+	create_tween().tween_property(sub, "modulate:a", 1.0, 0.3).set_delay(0.4)
+
+	_name_label = UIKit.title(str(meta["ult"]), 52, Color(1, 1, 1))
+	_name_label.position = Vector2(78, _sz.y * 0.265)
+	_name_label.size = Vector2(_sz.x * 0.5, 80)
+	_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_name_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.95))
+	_name_label.add_theme_constant_override("shadow_offset_x", 3)
+	_name_label.add_theme_constant_override("shadow_offset_y", 3)
+	_name_label.modulate.a = 0.0
+	_root.add_child(_name_label)
+	var tw_name := create_tween().set_parallel(true)
+	tw_name.tween_property(_name_label, "modulate:a", 1.0, 0.32).set_delay(0.40)
+	tw_name.tween_property(_name_label, "position:x", 78.0, 0.4).from(60.0).set_delay(0.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	_quote_label = UIKit.label("「%s」" % meta["ult_quote"], 23, _accent.lightened(0.22))
+	_quote_label.position = Vector2(80, _sz.y * 0.265 + 96)
+	_quote_label.size = Vector2(_sz.x * 0.48, 40)
+	_quote_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.92))
+	_quote_label.add_theme_constant_override("shadow_offset_x", 2)
+	_quote_label.add_theme_constant_override("shadow_offset_y", 2)
+	_quote_label.modulate.a = 0.0
+	_root.add_child(_quote_label)
+	create_tween().tween_property(_quote_label, "modulate:a", 1.0, 0.35).set_delay(0.62)
 
 	_flash = ColorRect.new()
 	_flash.color = Color(1, 1, 1, 0)
@@ -202,6 +203,8 @@ func _set_intensity(v: float) -> void:
 func _process(delta: float) -> void:
 	if _playing:
 		_elapsed += delta
+		if _portrait_actor != null and is_instance_valid(_portrait_actor):
+			_portrait_actor.tick(delta)
 
 
 func _notification(what: int) -> void:

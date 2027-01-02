@@ -42,11 +42,14 @@ var _state: String = "idle"
 var _state_t: float = 1.2
 var _windup_total: float = 0.40
 var _skill_idx: int = 0
+const PARRY_STUN_ICD: float = 2.5
+
 var _domain_active: bool = false
 var _shockwave_x: float = -1.0
 var _shockwave_dir: float = -1.0
 var _dash_vel_x: float = 0.0
 var _env_hazard_cd: float = 3.6
+var _parry_stun_icd_t: float = 0.0
 var _opt_tex: Texture2D = null
 
 
@@ -178,11 +181,29 @@ func take_damage(dmg: int, _from_x: float, armor_break_lv: int = 0) -> bool:
 	return false
 
 
+func try_parry_stun() -> bool:
+	if _dead or not active:
+		return false
+	if _parry_stun_icd_t > 0.0:
+		return false
+	if _state == "windup" or _state == "attack":
+		_parry_stun_icd_t = PARRY_STUN_ICD
+		_state = "recover"
+		_state_t = 0.65
+		_dash_vel_x = 0.0
+		_flash_t = 0.18
+		_squash = Vector2(0.84, 1.18)
+		shockwave_banner.emit("%s · 灵反破势！" % display_name, GateArt.GOLD)
+		return true
+	return false
+
+
 func tick(delta: float, player_pos: Vector2, player_hurt_rect: Rect2) -> void:
 	if _dead or not active:
 		return
 	_t += delta
 	_flash_t = maxf(0.0, _flash_t - delta)
+	_parry_stun_icd_t = maxf(0.0, _parry_stun_icd_t - delta)
 	_squash = _squash.lerp(Vector2.ONE, minf(1.0, delta * 10.0))
 	if _burn_t > 0.0:
 		_burn_t = maxf(0.0, _burn_t - delta)

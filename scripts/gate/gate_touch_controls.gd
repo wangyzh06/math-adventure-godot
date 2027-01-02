@@ -305,8 +305,16 @@ func _draw_controls() -> void:
 		if id == "art" and not _finisher_ready:
 			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * _spirit_ratio, 32, GateArt.GOLD if _art_ready else GateArt.CYAN, 4.0, true)
 		elif id == "dash" and _dash_cd_ratio > 0.02:
-			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _dash_cd_ratio), 24, Color(GateArt.ICE_BLUE.r, GateArt.ICE_BLUE.g, GateArt.ICE_BLUE.b, 0.88), 4.0, true)
-			_canvas.draw_circle(c, r - 2.0, Color(0.02, 0.05, 0.06, 0.38 * _dash_cd_ratio))
+			# 清晰扇形冷却遮罩 + 进度环
+			var pie_pts := PackedVector2Array([c])
+			var span_ang: float = TAU * _dash_cd_ratio
+			var start_ang: float = -PI * 0.5
+			var steps_p: int = maxi(6, int(ceil(_dash_cd_ratio * 24.0)))
+			for si in range(steps_p + 1):
+				var a_p: float = start_ang + span_ang * (float(si) / float(steps_p))
+				pie_pts.append(c + Vector2(cos(a_p), sin(a_p)) * (r - 2.0))
+			_canvas.draw_colored_polygon(pie_pts, Color(0.015, 0.04, 0.05, 0.62))
+			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _dash_cd_ratio), 28, Color(GateArt.ICE_BLUE.r, GateArt.ICE_BLUE.g, GateArt.ICE_BLUE.b, 0.92), 4.2, true)
 		elif id == "slash" and _slash_cd_ratio > 0.05:
 			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _slash_cd_ratio), 24, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.78), 3.4, true)
 		# 居中矢量图标 + 锐利汉字

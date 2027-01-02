@@ -255,6 +255,19 @@ func set_awakened(enabled: bool) -> void:
 		_v2_rig.set_awakened(enabled)
 
 
+func set_air_phase(phase: String, vy: float = 0.0) -> void:
+	if _v2_rig != null and _v2_rig.visible:
+		_v2_rig.set_air_phase(phase, vy)
+
+
+func get_effective_state() -> String:
+	if _v2_rig != null and _v2_rig.visible:
+		return String(_v2_rig.current_state)
+	if _sakuga_actor != null and _sakuga_actor.visible:
+		return String(_sakuga_actor.current_state)
+	return state
+
+
 func _hide_v2_actors() -> void:
 	if _v2_rig != null:
 		_v2_rig.reset_pools()

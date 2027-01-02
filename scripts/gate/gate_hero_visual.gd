@@ -77,12 +77,28 @@ func setup(key: String) -> void:
 	_air_state = "ground"
 
 
-func play_action(state_name: String, is_loop: bool = true, force: bool = false) -> void:
+func play_action(state_name: String, is_loop: bool = true, force: bool = false) -> bool:
 	if _current_state == state_name and not force:
-		return
-	_current_state = state_name
+		if _hero_anim != null and _hero_anim.visible:
+			return _hero_anim.get_effective_state() == state_name
+		return true
+	var accepted: bool = true
 	if _hero_anim != null and _hero_anim.visible:
-		_hero_anim.play_state(state_name, is_loop, -1.0, force)
+		accepted = _hero_anim.play_state(state_name, is_loop, -1.0, force)
+	if accepted:
+		_current_state = state_name
+	return accepted
+
+
+func get_effective_state() -> String:
+	if _hero_anim != null and _hero_anim.visible:
+		return _hero_anim.get_effective_state()
+	return _current_state
+
+
+func set_air_phase(phase: String, vy: float = 0.0) -> void:
+	if _hero_anim != null and _hero_anim.visible:
+		_hero_anim.set_air_phase(phase, vy)
 
 
 func set_facing(dir: int) -> void:
@@ -105,6 +121,8 @@ func trigger_takeoff() -> void:
 	_air_state = "takeoff"
 	_scale_fx = Vector2(0.84, 1.22)
 	_target_scale_fx = Vector2(0.93, 1.09)
+	if _hero_anim != null and _hero_anim.visible:
+		_hero_anim.set_air_phase("rise", -620.0)
 
 
 func trigger_double_jump() -> void:
@@ -114,10 +132,11 @@ func trigger_double_jump() -> void:
 	_air_state = "double"
 	_scale_fx = Vector2(0.84, 1.22)
 	_target_scale_fx = Vector2.ONE
-	# 切入更具腾空张力的轻功提膝/冲跃姿态，告别平地迈步观感
+	# 切入腾空提膝跃起姿态（小黑走动态骨骼提膝，无限/鹿野走 Profile 跃起关键帧）
 	if _hero_anim != null and _hero_anim.visible:
-		_hero_anim.play_state("dash", false, -1.0, true)
-		_current_state = "dash"
+		_hero_anim.set_air_phase("rise", -560.0)
+		if _hero_anim.play_state("jump", true, -1.0, true):
+			_current_state = "jump"
 	# 两层明晰的青白水墨「踏云扩散环」
 	_cloud_rings.append({"pos": Vector2(0.0, 2.0), "t": 0.0, "delay": 0.0, "dur": 0.38, "r": 84.0, "drop": 8.0})
 	_cloud_rings.append({"pos": Vector2(0.0, 12.0), "t": 0.0, "delay": 0.06, "dur": 0.42, "r": 112.0, "drop": 22.0})
@@ -150,6 +169,8 @@ func trigger_landing(impact_vy: float) -> void:
 		_scale_fx = Vector2(1.26, 0.74)
 	else:
 		_scale_fx = Vector2(1.12, 0.88)
+	if _hero_anim != null and _hero_anim.visible:
+		_hero_anim.set_air_phase("land", 0.0)
 
 
 func get_air_visual_state() -> String:
@@ -242,6 +263,17 @@ func tick(delta: float, invuln_blink: bool, vel: Vector2 = Vector2.ZERO, on_floo
 		_target_tilt_rad = 0.0
 		_bob_y = lerpf(_bob_y, 0.0, minf(1.0, delta * 18.0))
 	elif not on_floor:
+		if _hero_anim != null and _hero_anim.visible:
+			var ph_s: String = "rise" if vel.y < -90.0 else ("fall" if vel.y > 90.0 else "apex")
+			_hero_anim.set_air_phase(ph_s, vel.y)
+		if vel.y < -220.0 and _wind_cd <= 0.0:
+			_wind_cd = 0.065
+			_wind_streaks.append({
+				"pos": Vector2(randf_range(-42.0, 42.0), randf_range(-34.0, 12.0)),
+				"len": randf_range(24.0, 40.0),
+				"t": 0.0,
+				"dur": 0.22,
+			})
 		if _double_jump_t > 0.0:
 			_air_state = "double"
 			var p: float = 1.0 - _double_jump_t / 0.24

@@ -18,14 +18,14 @@ const VFX_POOL_SIZE := 6
 const INPUT_BUFFER_TTL := 0.18
 
 const STATE_PRIORITY := {
-	&"idle": 0, &"walk": 10, &"run": 15, &"dash": 20, &"jump": 30,
+	&"idle": 0, &"walk": 10, &"run": 15, &"dash": 20, &"fall": 28, &"jump": 30,
 	&"attack_01": 40, &"attack_02": 50, &"combo": 55, &"seal": 60, &"skill": 60,
 	&"guard": 70, &"hurt": 80, &"victory": 85, &"down": 90, &"ultimate": 100,
 }
 
 const LEGACY_MAP := {
 	"idle": &"idle", "idle2": &"idle", "walk": &"walk", "run": &"run", "dash": &"dash",
-	"jump": &"jump", "combo": &"combo", "skill": &"seal", "seal": &"seal",
+	"fall": &"fall", "jump": &"jump", "combo": &"combo", "skill": &"seal", "seal": &"seal",
 	"callout": &"attack_01", "charge": &"seal", "action": &"attack_01", "action2": &"attack_02",
 	"attack_01": &"attack_01", "attack_02": &"attack_02", "guard": &"guard",
 	"hurt": &"hurt", "down": &"down", "happy": &"victory", "victory": &"victory", "ultimate": &"ultimate",
@@ -227,7 +227,8 @@ func play_state(raw_state, is_loop: bool = true, force: bool = false) -> bool:
 		target = fallback_state
 	var cur_p := int(STATE_PRIORITY.get(current_state, 0))
 	var nxt_p := int(STATE_PRIORITY.get(target, 0))
-	if not force and target != current_state and nxt_p < cur_p and not _cancel_open:
+	var can_cancel_air: bool = (current_state == &"jump" or current_state == &"fall") and (target == &"idle" or target == &"walk" or target == &"run" or target == &"dash")
+	if not force and target != current_state and nxt_p < cur_p and not _cancel_open and not can_cancel_air:
 		_buffered_state = target
 		_buffered_ttl = INPUT_BUFFER_TTL
 		return false

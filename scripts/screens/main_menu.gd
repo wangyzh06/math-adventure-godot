@@ -23,6 +23,7 @@ var _progress_label: Label
 var _fireflies: CPUParticles2D
 var _bg: TextureRect
 var _glow_burst := 0.0
+var _camp_badge_dot: Control = null
 
 
 func _ready() -> void:
@@ -93,7 +94,7 @@ func _build() -> void:
 	top.add_child(settings_btn)
 
 	# ---------- 主体 ----------
-	var content := UIKit.hbox(36)
+	var content := UIKit.hbox(22)
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(content)
 
@@ -109,29 +110,30 @@ func _build() -> void:
 	left.add_child(UIKit.spacer(0, 4))
 
 	# 角色展示卡
-	var hero_card := UIKit.panel(Color(0.05, 0.085, 0.145, 0.78), 24, Color(1, 1, 1, 0.10), 1, 18)
+	var hero_card := UIKit.panel(Color(0.05, 0.085, 0.145, 0.78), 24, Color(1, 1, 1, 0.10), 1, 14)
 	hero_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(hero_card)
-	var hero_row := UIKit.hbox(14)
+	var hero_row := UIKit.hbox(10)
 	hero_card.add_child(hero_row)
 	_hero_stage = Control.new()
-	_hero_stage.custom_minimum_size = Vector2(252, 286)
+	_hero_stage.custom_minimum_size = Vector2(246, 326)
 	_hero_stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hero_row.add_child(_hero_stage)
 	_hero_glow = TextureRect.new()
 	_hero_glow.texture = UIKit.dot_tex(UIKit.TEAL)
 	_hero_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_hero_glow.stretch_mode = TextureRect.STRETCH_SCALE
-	_hero_glow.position = Vector2(-4, 0)
-	_hero_glow.size = Vector2(260, 286)
-	_hero_glow.pivot_offset = Vector2(130, 143)
+	_hero_glow.position = Vector2(-24, -6)
+	_hero_glow.size = Vector2(294, 336)
+	_hero_glow.pivot_offset = Vector2(147, 168)
 	_hero_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_stage.add_child(_hero_glow)
 	_hero_sprite = HeroAnim.new()
-	_hero_sprite.position = Vector2(6, 2)
-	_hero_sprite.size = Vector2(240, 282)
+	_hero_sprite.position = Vector2(-18, -4)
+	_hero_sprite.size = Vector2(282, 330)
+	_hero_sprite.show_orbit_props = false
 	_hero_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hero_sprite.pivot_offset = Vector2(120, 141)
+	_hero_sprite.pivot_offset = Vector2(141, 165)
 	_hero_stage.add_child(_hero_sprite)
 	_hero_stage.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hero_stage.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -191,7 +193,32 @@ func _build() -> void:
 	right.add_child(small_row)
 	small_row.add_child(_mini_card("角", "角色殿堂", "解锁 · 升星 · 装备", UIKit.TEAL, func(): navigate.emit("heroes", {})))
 	small_row.add_child(_mini_card("鉴", "万象图鉴", "公式 · 角色 · 首领 · 剧情", UIKit.PURPLE, func(): navigate.emit("codex", {})))
-	small_row.add_child(_mini_card("营", "每日营地", "签到 · 任务 · 宝箱", UIKit.GOLD, func(): navigate.emit("more", {})))
+	var camp_card := _mini_card("营", "每日营地", "签到 · 任务 · 宝箱", UIKit.GOLD, func(): navigate.emit("more", {}))
+	small_row.add_child(camp_card)
+	# 零占位微光提示点（存在未领签到或待攻克错题时呼吸闪烁）
+	var dot_host := Control.new()
+	dot_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	camp_card.add_child(dot_host)
+	_camp_badge_dot = Control.new()
+	_camp_badge_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camp_badge_dot.anchor_left = 1.0
+	_camp_badge_dot.anchor_right = 1.0
+	_camp_badge_dot.anchor_top = 0.0
+	_camp_badge_dot.anchor_bottom = 0.0
+	_camp_badge_dot.offset_left = -22.0
+	_camp_badge_dot.offset_right = -6.0
+	_camp_badge_dot.offset_top = 6.0
+	_camp_badge_dot.offset_bottom = 22.0
+	_camp_badge_dot.draw.connect(func():
+		if _camp_badge_dot == null:
+			return
+		var pulse: float = 0.65 + 0.35 * sin(_t * 4.8)
+		_camp_badge_dot.draw_circle(Vector2(8, 8), 7.5 * (0.9 + 0.15 * pulse), Color(1.0, 0.72, 0.34, 0.28 * pulse))
+		_camp_badge_dot.draw_circle(Vector2(8, 8), 4.6, Color(1.0, 0.80, 0.38, 0.96))
+	)
+	_camp_badge_dot.visible = false
+	dot_host.add_child(_camp_badge_dot)
 
 	# ---------- 底栏 ----------
 	page.add_child(UIKit.divider(Color(1, 1, 1, 0.08)))
@@ -223,12 +250,17 @@ func _currency_pill(caption: String, color: Color) -> Array:
 
 func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
 	var p := PanelContainer.new()
-	# 大卡片改为云朵软边形（无黑边、按强调色微染）
-	var tint := Color(
-		UIKit.PANEL.r * 0.7 + accent.r * 0.30,
-		UIKit.PANEL.g * 0.7 + accent.g * 0.30,
-		UIKit.PANEL.b * 0.7 + accent.b * 0.30,
-		0.90)
+	# 协调的墨绿/青玉/暖杏水墨云朵配色（消除灰褐脏感）
+	var tint := Color(0.072, 0.148, 0.144, 0.90)
+	match glyph:
+		"探":
+			tint = Color(0.068, 0.162, 0.156, 0.90)
+		"战":
+			tint = Color(0.118, 0.148, 0.132, 0.90)
+		"咻":
+			tint = Color(0.072, 0.138, 0.172, 0.90)
+		"门":
+			tint = Color(0.112, 0.132, 0.152, 0.90)
 	var s := UIKit.cloud_box(tint, 18)
 	s.content_margin_left = 22
 	s.content_margin_right = 18
@@ -242,7 +274,7 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 	p.add_child(row)
 	# 细强调色条 + 标题与短说明（去大字图标）
 	var accent_bar := ColorRect.new()
-	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.85)
+	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.88)
 	accent_bar.custom_minimum_size = Vector2(5, 62)
 	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -258,13 +290,13 @@ func _mode_card(glyph: String, title_text: String, desc: String, accent: Color, 
 
 
 func _mini_card(glyph: String, title_text: String, desc: String, accent: Color, cb: Callable) -> PanelContainer:
-	var p := UIKit.panel(Color(0.045, 0.075, 0.135, 0.80), 20, Color(accent.r, accent.g, accent.b, 0.22), 1, 14)
+	var p := UIKit.panel(Color(0.055, 0.116, 0.118, 0.84), 20, Color(accent.r, accent.g, accent.b, 0.28), 1, 14)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.custom_minimum_size = Vector2(0, 90)
 	var row := UIKit.hbox(10)
 	p.add_child(row)
 	var accent_bar := ColorRect.new()
-	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.8)
+	accent_bar.color = Color(accent.r, accent.g, accent.b, 0.82)
 	accent_bar.custom_minimum_size = Vector2(4, 30)
 	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -308,6 +340,11 @@ func _refresh() -> void:
 		cleared, GameState.stages.size(), GameState.total_stars(), GameState.stages.size() * 3,
 		GameState.best_combo,
 	]
+	if _camp_badge_dot != null:
+		var need_camp: bool = (GameState.last_checkin_date != GameState._today()) or (GameState.wrong_pending_count() > 0)
+		_camp_badge_dot.visible = need_camp
+		if need_camp:
+			_camp_badge_dot.queue_redraw()
 
 
 func _on_hero_stage_input(ev: InputEvent) -> void:
@@ -344,6 +381,8 @@ func _process(delta: float) -> void:
 		_glow_burst = maxf(0.0, _glow_burst - delta)
 		if _glow_burst <= 0.0:
 			_hero_glow.modulate.a = 0.42 + 0.12 * sin(_t * 2.2)
+	if _camp_badge_dot != null and _camp_badge_dot.visible:
+		_camp_badge_dot.queue_redraw()
 	if _bg != null:
 		_bg.position.x = sin(_t * 0.12) * 8.0
 

@@ -19,6 +19,7 @@ var loop := true
 var frame := 0
 var flip_h := false
 var show_fx := true
+var show_orbit_props := true
 var showcase_mode := false
 var auto_reel := false
 var aura_strength := 1.0
@@ -158,7 +159,14 @@ func _register_pose(pose: String, filename: String, frame_count: int) -> void:
 		_pose_frames[pose] = maxi(1, frame_count)
 
 
-func play_state(new_state: String, is_loop: bool = true, fps_override: float = -1.0, force: bool = false) -> void:
+func set_scripted_mode(enabled: bool) -> void:
+	if _v2_rig != null:
+		_v2_rig.scripted_mode = enabled
+	if _sakuga_actor != null:
+		_sakuga_actor.scripted_mode = enabled
+
+
+func play_state(new_state: String, is_loop: bool = true, fps_override: float = -1.0, force: bool = false) -> bool:
 	var v2_active := _has_active_v2()
 	if not v2_active and not _poses.has(new_state):
 		if _poses.has("run"):
@@ -166,7 +174,16 @@ func play_state(new_state: String, is_loop: bool = true, fps_override: float = -
 		elif _poses.has("idle"):
 			new_state = "idle"
 		else:
-			return
+			return false
+	# 仅允许紧急打断（hurt / down / death）或显式 force=true 绕过底层状态优先级与取消窗口
+	var do_force: bool = force or new_state == "hurt" or new_state == "down" or new_state == "death"
+	var accepted: bool = true
+	if _v2_rig != null and _v2_rig.visible:
+		accepted = _v2_rig.play_state(new_state, is_loop, do_force)
+	elif _sakuga_actor != null and _sakuga_actor.visible:
+		accepted = _sakuga_actor.play_state(new_state, is_loop, do_force)
+	if not accepted:
+		return false
 	state = new_state
 	if _poses.has(new_state):
 		sheet = _poses[new_state]
@@ -202,13 +219,9 @@ func play_state(new_state: String, is_loop: bool = true, fps_override: float = -
 			_squash = Vector2(0.88, 1.16)
 		_:
 			_squash = Vector2(1.04, 0.96)
-	var do_force := force or new_state == "run" or new_state == "idle" or new_state == "dash" or new_state == "hurt" or new_state == "victory" or new_state == "guard"
-	if _v2_rig != null and _v2_rig.visible:
-		_v2_rig.play_state(new_state, is_loop, do_force)
-	elif _sakuga_actor != null and _sakuga_actor.visible:
-		_sakuga_actor.play_state(new_state, is_loop, do_force)
 	state_changed.emit(state)
 	queue_redraw()
+	return true
 
 
 func set_pose_frame(pose: String, frame_idx: int) -> void:
@@ -560,7 +573,7 @@ func _draw() -> void:
 
 
 func _draw_orbit_props(center: Vector2, base_size: Vector2, front: bool) -> void:
-	if aura_strength <= 0.01:
+	if not show_orbit_props or aura_strength <= 0.01:
 		return
 	var r := minf(base_size.x, base_size.y) * 0.56
 	if hero_key == "wuxian":

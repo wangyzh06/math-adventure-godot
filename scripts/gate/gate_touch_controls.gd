@@ -3,10 +3,10 @@ extends CanvasLayer
 ## 多点触控层（磨砂玉石质感）：基于 event.index 独立追踪左摇杆与右侧 4 键（跃 / 攻 / 闪 / 决），
 ## 按钮内置简洁矢量图标（羽翼/刃弧/疾风/灵印），满灵力时「决」键流光脉冲；命中控件时消费事件防穿透。
 
-const JOY_BASE_RADIUS: float = 72.0
-const JOY_KNOB_RADIUS: float = 30.0
-const BTN_DIAMETER: float = 92.0
-const ULT_DIAMETER: float = 90.0
+const JOY_BASE_RADIUS: float = 81.0
+const JOY_KNOB_RADIUS: float = 36.0
+const SLASH_DIAMETER: float = 126.0
+const AUX_DIAMETER: float = 108.0
 
 var _root: Control
 var _joy_finger: int = -1
@@ -41,10 +41,10 @@ func _ready() -> void:
 	_canvas.draw.connect(_draw_controls)
 	_root.add_child(_canvas)
 	_btn_rects = {
-		"jump": {"center": Vector2.ZERO, "r": BTN_DIAMETER * 0.5, "label": "跃", "icon": "wing", "color": GateArt.CYAN, "held": false, "scale": 1.0},
-		"slash": {"center": Vector2.ZERO, "r": BTN_DIAMETER * 0.5, "label": "攻", "icon": "blade", "color": GateArt.GOLD, "held": false, "scale": 1.0},
-		"dash": {"center": Vector2.ZERO, "r": BTN_DIAMETER * 0.5, "label": "闪", "icon": "wind", "color": GateArt.ICE_BLUE, "held": false, "scale": 1.0},
-		"art": {"center": Vector2.ZERO, "r": ULT_DIAMETER * 0.5, "label": "决", "icon": "seal", "color": GateArt.ROSE, "held": false, "scale": 1.0},
+		"jump": {"center": Vector2.ZERO, "r": AUX_DIAMETER * 0.5, "label": "跃", "icon": "wing", "color": GateArt.CYAN, "held": false, "scale": 1.0},
+		"slash": {"center": Vector2.ZERO, "r": SLASH_DIAMETER * 0.5, "label": "攻", "icon": "blade", "color": GateArt.GOLD, "held": false, "scale": 1.0},
+		"dash": {"center": Vector2.ZERO, "r": AUX_DIAMETER * 0.5, "label": "闪", "icon": "wind", "color": GateArt.ICE_BLUE, "held": false, "scale": 1.0},
+		"art": {"center": Vector2.ZERO, "r": AUX_DIAMETER * 0.5, "label": "决", "icon": "seal", "color": GateArt.ROSE, "held": false, "scale": 1.0},
 	}
 	_compute_layout()
 	get_viewport().size_changed.connect(_compute_layout)
@@ -64,15 +64,15 @@ func _compute_layout() -> void:
 			_safe_left = maxf(24.0, float(safe.position.x) * sx + 12.0)
 			_safe_right = maxf(24.0, float(win.x - safe.end.x) * sx + 12.0)
 			_safe_bottom = maxf(18.0, float(win.y - safe.end.y) * sy + 10.0)
-	_joy_base_center = Vector2(_safe_left + 102.0, vp.y - _safe_bottom - 90.0)
+	_joy_base_center = Vector2(_safe_left + 108.0, vp.y - _safe_bottom - 94.0)
 	_joy_center = _joy_base_center
 	var rx: float = vp.x - _safe_right
 	var by: float = vp.y - _safe_bottom
-	# 紧贴底部摇杆安全带，绝不侵入已抬高的主地面（GROUND_Y = 540）
-	(_btn_rects["jump"] as Dictionary)["center"] = Vector2(rx - 62.0, by - 58.0)
-	(_btn_rects["slash"] as Dictionary)["center"] = Vector2(rx - 172.0, by - 56.0)
-	(_btn_rects["dash"] as Dictionary)["center"] = Vector2(rx - 96.0, by - 156.0)
-	(_btn_rects["art"] as Dictionary)["center"] = Vector2(rx - 210.0, by - 148.0)
+	# 放大舒适弧形错落布局（主「攻」126px，辅「跃/闪/决」108px，互不重叠且保留安全区边距）
+	(_btn_rects["slash"] as Dictionary)["center"] = Vector2(rx - 196.0, by - 68.0)
+	(_btn_rects["jump"] as Dictionary)["center"] = Vector2(rx - 58.0, by - 60.0)
+	(_btn_rects["dash"] as Dictionary)["center"] = Vector2(rx - 74.0, by - 186.0)
+	(_btn_rects["art"] as Dictionary)["center"] = Vector2(rx - 208.0, by - 206.0)
 	if _canvas != null:
 		_canvas.queue_redraw()
 
@@ -240,28 +240,39 @@ func _draw_controls() -> void:
 	if _canvas == null:
 		return
 	var font_obj: Font = UIKit.font()
-	# 左虚拟摇杆（磨砂玉石盘 + 内阴影 + 双环微光 + 方向高亮弧）
-	_canvas.draw_circle(_joy_center + Vector2(0, 4), JOY_BASE_RADIUS + 2.0, Color(0.0, 0.0, 0.0, 0.34))
-	_canvas.draw_circle(_joy_center, JOY_BASE_RADIUS, Color(0.075, 0.165, 0.155, 0.56))
-	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 3.5, 0.0, TAU, 36, Color(0.02, 0.05, 0.05, 0.45), 6.0, true)
-	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS, 0.0, TAU, 36, Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.55), 2.2, true)
-	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.14), 1.4, true)
+	# 左虚拟摇杆（国风玉石鎏金盘 + 四向三角刻度 + 方向高亮弧）
+	_canvas.draw_circle(_joy_center + Vector2(0, 5), JOY_BASE_RADIUS + 3.0, Color(0.0, 0.0, 0.0, 0.42))
+	_canvas.draw_circle(_joy_center, JOY_BASE_RADIUS, Color(0.055, 0.135, 0.128, 0.62))
+	_canvas.draw_circle(_joy_center, JOY_BASE_RADIUS * 0.72, Color(0.11, 0.28, 0.26, 0.26))
+	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 4.0, 0.0, TAU, 44, Color(0.015, 0.04, 0.04, 0.56), 7.5, true)
+	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS, 0.0, TAU, 44, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.60), 2.8, true)
+	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 8.5, 0.0, TAU, 44, Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.46), 1.8, true)
+	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 12.0, -PI * 0.85, -PI * 0.15, 20, Color(1.0, 1.0, 1.0, 0.20), 2.0, true)
 	# 方向高亮指示弧
 	if _joy_vec.length() > 0.22:
 		var ang: float = _joy_vec.angle()
-		_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 2.0, ang - 0.55, ang + 0.55, 16, GateArt.CYAN, 4.5, true)
+		_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 2.0, ang - 0.55, ang + 0.55, 16, GateArt.CYAN, 5.0, true)
 	# 下蹲区提示弧
-	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 6.0, PI * 0.28, PI * 0.72, 16, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.72 if is_down_held() else 0.42), 3.8, true)
-	# 四向微标点
-	_canvas.draw_circle(_joy_center + Vector2(-JOY_BASE_RADIUS + 15.0, 0.0), 3.4 if _joy_vec.x < -0.2 else 2.6, GateArt.CYAN if _joy_vec.x < -0.2 else Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.48))
-	_canvas.draw_circle(_joy_center + Vector2(JOY_BASE_RADIUS - 15.0, 0.0), 3.4 if _joy_vec.x > 0.2 else 2.6, GateArt.CYAN if _joy_vec.x > 0.2 else Color(GateArt.CYAN.r, GateArt.CYAN.g, GateArt.CYAN.b, 0.48))
-	var knob_pos: Vector2 = _joy_center + _joy_vec * (JOY_BASE_RADIUS * 0.58)
-	_canvas.draw_circle(knob_pos + Vector2(0, 3), JOY_KNOB_RADIUS, Color(0.0, 0.0, 0.0, 0.36))
-	_canvas.draw_circle(knob_pos, JOY_KNOB_RADIUS, Color(0.24, 0.56, 0.52, 0.78 if _joy_finger != -1 else 0.58))
-	_canvas.draw_arc(knob_pos, JOY_KNOB_RADIUS, 0.0, TAU, 24, Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, 0.72), 2.0, true)
-	_canvas.draw_circle(knob_pos + Vector2(-6, -7), 8.0, Color(1.0, 1.0, 1.0, 0.18))
+	_canvas.draw_arc(_joy_center, JOY_BASE_RADIUS - 5.5, PI * 0.28, PI * 0.72, 16, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.84 if is_down_held() else 0.48), 4.0, true)
+	# 四向三角刻度提示
+	var dirs: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]
+	for d_vec in dirs:
+		var lit: bool = (_joy_vec.dot(d_vec) > 0.35)
+		var tc: Color = GateArt.GOLD if (lit and d_vec.y > 0.5) else (GateArt.CYAN if lit else Color(0.76, 0.90, 0.88, 0.52))
+		var tip: Vector2 = _joy_center + d_vec * (JOY_BASE_RADIUS - 10.0)
+		var nrm := Vector2(-d_vec.y, d_vec.x)
+		_canvas.draw_colored_polygon(PackedVector2Array([
+			tip, tip - d_vec * 8.0 + nrm * 5.0, tip - d_vec * 8.0 - nrm * 5.0,
+		]), tc)
+	var knob_pos: Vector2 = _joy_center + _joy_vec * (JOY_BASE_RADIUS * 0.56)
+	_canvas.draw_circle(knob_pos + Vector2(0, 4), JOY_KNOB_RADIUS + 1.0, Color(0.0, 0.0, 0.0, 0.42))
+	_canvas.draw_circle(knob_pos, JOY_KNOB_RADIUS, Color(0.20, 0.48, 0.45, 0.86 if _joy_finger != -1 else 0.68))
+	_canvas.draw_circle(knob_pos, JOY_KNOB_RADIUS * 0.66, Color(0.42, 0.80, 0.74, 0.30))
+	_canvas.draw_arc(knob_pos, JOY_KNOB_RADIUS, 0.0, TAU, 32, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.76), 2.4, true)
+	_canvas.draw_arc(knob_pos, JOY_KNOB_RADIUS - 4.0, 0.0, TAU, 28, Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, 0.58), 1.6, true)
+	_canvas.draw_circle(knob_pos + Vector2(-7, -8), 9.0, Color(1.0, 1.0, 1.0, 0.22))
 
-	# 右侧 4 个磨砂玉石按键（跃 / 攻 / 闪 / 决）
+	# 右侧 4 个国风玉石鎏金浮雕双环按键（跃 / 攻 / 闪 / 决）
 	for k in _btn_rects.keys():
 		var id: String = String(k)
 		var d: Dictionary = _btn_rects[id] as Dictionary
@@ -271,39 +282,43 @@ func _draw_controls() -> void:
 		var col: Color = d["color"] as Color
 		var held: bool = bool(d["held"])
 		var active_ok: bool = (id != "art") or _art_ready
-		# 满灵力「决」键流光脉冲
+		var rim_outer: Color = GateArt.GOLD if (id == "art" and _finisher_ready) else col.lerp(GateArt.GOLD, 0.35)
+		# 满灵力「决」键金色流光脉冲
 		if id == "art" and _finisher_ready:
-			var pulse: float = 0.5 + 0.5 * sin(_t * 9.0)
-			_canvas.draw_arc(c, r + 5.0 + pulse * 7.0, 0.0, TAU, 36, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.38 + pulse * 0.48), 4.0, true)
-			_canvas.draw_arc(c, r + 2.0, _t * 3.0, _t * 3.0 + PI * 0.75, 20, GateArt.PAPER_WHITE, 2.6, true)
+			var pulse: float = 0.5 + 0.5 * sin(_t * 8.5)
+			_canvas.draw_circle(c, r + 10.0 + pulse * 6.0, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.14 + pulse * 0.10))
+			_canvas.draw_arc(c, r + 5.0 + pulse * 6.0, 0.0, TAU, 40, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.45 + pulse * 0.45), 4.2, true)
+			_canvas.draw_arc(c, r + 2.0, _t * 3.0, _t * 3.0 + PI * 0.80, 24, GateArt.PAPER_WHITE, 2.8, true)
 		# 外投影
-		_canvas.draw_circle(c + Vector2(0, 4), r + 1.5, Color(0.0, 0.0, 0.0, 0.40))
-		# 半透明磨砂玉石底
-		var jade_base: Color = Color(col.r * 0.18 + 0.06, col.g * 0.22 + 0.10, col.b * 0.20 + 0.09, 0.80 if held else (0.64 if active_ok else 0.46))
+		_canvas.draw_circle(c + Vector2(0, 5), r + 2.5, Color(0.0, 0.0, 0.0, 0.46))
+		# 玉石径向渐变底（暗玉外缘 + 柔玉内核）
+		var jade_base: Color = Color(col.r * 0.16 + 0.045, col.g * 0.22 + 0.095, col.b * 0.20 + 0.088, 0.88 if held else (0.76 if active_ok else 0.52))
 		_canvas.draw_circle(c, r, jade_base)
-		# 柔和内阴影与高光
-		_canvas.draw_arc(c, r - 3.5, 0.0, TAU, 36, Color(0.01, 0.03, 0.03, 0.50), 5.5, true)
-		_canvas.draw_arc(c, r - 7.0, -PI * 0.85, -PI * 0.18, 16, Color(1.0, 1.0, 1.0, 0.20), 2.2, true)
-		# 双环微光描边
-		_canvas.draw_arc(c, r, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.94 if (held or active_ok) else 0.42), 2.8 if held else 2.2, true)
-		_canvas.draw_arc(c, r - 6.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.34 if active_ok else 0.14), 1.3, true)
+		_canvas.draw_circle(c + Vector2(0, -r * 0.10), r * 0.72, Color(col.r, col.g, col.b, 0.14 if active_ok else 0.05))
+		# 加厚内浮雕阴影 + 顶部弧形玉光
+		_canvas.draw_arc(c, r - 4.5, 0.0, TAU, 40, Color(0.01, 0.03, 0.03, 0.58), 7.5, true)
+		_canvas.draw_arc(c, r - 9.0, -PI * 0.82, -PI * 0.18, 20, Color(1.0, 1.0, 1.0, 0.26 if active_ok else 0.10), 3.0, true)
+		# 鎏金玉石双环微光描边
+		_canvas.draw_arc(c, r, 0.0, TAU, 40, Color(rim_outer.r, rim_outer.g, rim_outer.b, 0.96 if (held or active_ok) else 0.46), 3.4 if held else 2.8, true)
+		_canvas.draw_arc(c, r - 7.0, 0.0, TAU, 36, Color(GateArt.PAPER_WHITE.r, GateArt.PAPER_WHITE.g, GateArt.PAPER_WHITE.b, 0.36 if active_ok else 0.14), 1.6, true)
 		# 冷却弧形进度 / 灵力蓄能弧
 		if id == "art" and not _finisher_ready:
-			_canvas.draw_arc(c, r - 2.5, -PI * 0.5, -PI * 0.5 + TAU * _spirit_ratio, 30, GateArt.GOLD if _art_ready else GateArt.CYAN, 3.6, true)
+			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * _spirit_ratio, 32, GateArt.GOLD if _art_ready else GateArt.CYAN, 4.0, true)
 		elif id == "dash" and _dash_cd_ratio > 0.02:
-			_canvas.draw_arc(c, r - 2.5, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _dash_cd_ratio), 24, Color(GateArt.ICE_BLUE.r, GateArt.ICE_BLUE.g, GateArt.ICE_BLUE.b, 0.85), 3.6, true)
-			_canvas.draw_circle(c, r - 2.0, Color(0.02, 0.05, 0.06, 0.36 * _dash_cd_ratio))
+			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _dash_cd_ratio), 24, Color(GateArt.ICE_BLUE.r, GateArt.ICE_BLUE.g, GateArt.ICE_BLUE.b, 0.88), 4.0, true)
+			_canvas.draw_circle(c, r - 2.0, Color(0.02, 0.05, 0.06, 0.38 * _dash_cd_ratio))
 		elif id == "slash" and _slash_cd_ratio > 0.05:
-			_canvas.draw_arc(c, r - 2.5, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _slash_cd_ratio), 24, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.72), 3.0, true)
-		# 矢量图标
+			_canvas.draw_arc(c, r - 3.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - _slash_cd_ratio), 24, Color(GateArt.GOLD.r, GateArt.GOLD.g, GateArt.GOLD.b, 0.78), 3.4, true)
+		# 居中矢量图标 + 锐利汉字
+		var btn_sc: float = sc * (float(d["r"]) / 46.0)
 		var ic: String = String(d.get("icon", ""))
 		var ic_col: Color = GateArt.PAPER_WHITE if active_ok else Color(0.75, 0.82, 0.84, 0.55)
-		_draw_btn_icon(c + Vector2(0.0, -9.0 * sc), ic, ic_col, col, sc)
-		# 中文标签
+		_draw_btn_icon(c + Vector2(0.0, -10.5 * btn_sc), ic, ic_col, col, btn_sc)
 		var lbl: String = String(d["label"])
-		var fsize: int = int(round(16.0 * sc))
+		var fsize: int = int(round(17.5 * btn_sc))
 		var ts: Vector2 = font_obj.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-		_canvas.draw_string(font_obj, c + Vector2(-ts.x * 0.5, 25.0 * sc), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, ic_col)
+		_canvas.draw_string(font_obj, c + Vector2(-ts.x * 0.5 + 1.0, 28.0 * btn_sc), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.05, 0.05, 0.85))
+		_canvas.draw_string(font_obj, c + Vector2(-ts.x * 0.5, 27.0 * btn_sc), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, ic_col)
 
 
 func _draw_btn_icon(center: Vector2, icon_name: String, fg: Color, acc: Color, sc: float) -> void:

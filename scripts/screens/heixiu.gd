@@ -284,6 +284,10 @@ func _layout_board() -> void:
 		cp.position = pos
 		cp.size = Vector2(cs, cs)
 		_cell_centers[idx + 1] = pos + Vector2(cs, cs) * 0.5
+	var ps: float = clampf(cs * 0.68, 72.0, 124.0)
+	_pawn.size = Vector2(ps, ps)
+	_pawn.pivot_offset = _pawn.size * 0.5
+	_pawn_glow.size = Vector2(ps * 1.42, ps * 1.42)
 	_place_pawn(false)
 
 

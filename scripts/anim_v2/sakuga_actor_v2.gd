@@ -37,6 +37,7 @@ var fallback_state: StringName = &"run"
 var flip_h := false
 var loop_state := true
 var debug_draw := false
+var scripted_mode: bool = false
 
 var _nodes_built := false
 var _ready_ok := false
@@ -179,13 +180,19 @@ func _load_assets() -> void:
 	var tag := "hero:" + profile.hero_id
 	AssetPool.evict_other_heroes(profile.hero_id)
 	for nm in profile.keyframe_names:
-		var t := AssetPool.get_tex("%s/keyframes/%s.png" % [profile.asset_root, nm], tag)
+		var path := "%s/keyframes/%s.png" % [profile.asset_root, nm]
+		var t := AssetPool.get_tex(path, tag)
 		if t != null:
 			_kf_tex[nm] = t
+		else:
+			push_warning("SakugaActorV2: missing keyframe '%s' for hero '%s' at %s" % [nm, profile.hero_id, path])
 	for vn in profile.vfx_names:
-		var vt := AssetPool.get_tex("%s/vfx/%s.png" % [profile.asset_root, vn], tag)
+		var vpath := "%s/vfx/%s.png" % [profile.asset_root, vn]
+		var vt := AssetPool.get_tex(vpath, tag)
 		if vt != null:
 			_vfx_tex[vn] = vt
+		else:
+			push_warning("SakugaActorV2: missing vfx '%s' for hero '%s' at %s" % [vn, profile.hero_id, vpath])
 
 
 func trigger_flash(color: Color = Color.WHITE, dur: float = 0.16) -> void:
@@ -280,6 +287,10 @@ func set_pose_frame(raw_state: String, frame_idx: int) -> void:
 func _process(delta: float) -> void:
 	if not _ready_ok or profile == null:
 		return
+	# 顿帧期间同步冻结主体、残影池、闪白与 VFX 池，恢复后同步续播
+	if HitstopController.is_frozen():
+		return
+
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - delta)
 		if _rim_mat != null:
@@ -314,9 +325,6 @@ func _process(delta: float) -> void:
 			vs.scale = Vector2(sc * (-1.0 if flip_h else 1.0), sc)
 			vs.rotation += float(vs.get_meta("rot_spd")) * delta
 			vs.modulate.a = clampf((1.0 - t) * 1.45, 0.0, 1.0)
-
-	if HitstopController.is_frozen():
-		return
 
 	_elapsed += delta
 	if not _manual_frame:
@@ -361,8 +369,11 @@ func _apply_current_frame(instant: bool = false, delta: float = 0.016) -> void:
 	var kf_key := str(entry.get("kf", ""))
 	if _kf_tex.has(kf_key):
 		_sprite.texture = _kf_tex[kf_key]
-	elif _sprite.texture == null and not _kf_tex.is_empty():
-		_sprite.texture = _kf_tex.values()[0]
+	else:
+		if changed:
+			push_warning("SakugaActorV2: timeline keyframe '%s' missing for hero '%s' state '%s'" % [kf_key, profile.hero_id, String(current_state)])
+		if _sprite.texture == null and not _kf_tex.is_empty():
+			_sprite.texture = _kf_tex.values()[0]
 
 	_target_squash = entry.get("sq", Vector2.ONE)
 	var dir_s := -1.0 if flip_h else 1.0
@@ -416,13 +427,13 @@ func _apply_current_frame(instant: bool = false, delta: float = 0.016) -> void:
 		var eid := "%d:%s:%d" % [_action_uid, String(current_state), hidx]
 		if not _emitted_hits.has(eid):
 			_emitted_hits[eid] = true
-			if entry.has("hitstop"):
+			if entry.has("hitstop") and not scripted_mode:
 				HitstopController.trigger(float(entry["hitstop"]), 1.0)
 			trigger_flash(Color(1.0, 0.98, 0.88), 0.11)
 			hit_frame.emit(current_state, hidx, float(entry.get("weight", 1.0)), bool(entry.get("fin", false)))
 			_last_event = "HIT %s#%d" % [String(current_state), hidx]
 
-	if entry.has("vfx") and not instant:
+	if entry.has("vfx") and not instant and not scripted_mode:
 		var vid := "%d:%s:vfx:%d" % [_action_uid, String(current_state), idx]
 		if not _emitted_vfx.has(vid):
 			_emitted_vfx[vid] = true

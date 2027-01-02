@@ -118,7 +118,14 @@ func _test_combat_and_looping() -> void:
 	var p: GatePlayer = gate._player
 	_check(p.max_hp == 120 and is_equal_approx(GatePlayer.INVULN_TIME, 1.50), "xiaohei max_hp == 120 and invuln == 1.5s")
 	_check(is_equal_approx(GatePlayer.PARRY_WINDOW, 0.26), "parry window widened to 0.26s")
-	_check(p.get_hurt_rect().size.x <= 36.5 and p.get_hurt_rect().size.y <= 59.5, "player hurtbox shrunk ~18% for fairness")
+	_check(p.get_hurt_rect().size.x <= 54.5 and p.get_hurt_rect().size.y <= 94.5, "player hurtbox scaled & shrunk ~18% for fairness")
+	var ww_b0: float = float(gate._level_data.get("world_width", 0.0))
+	_check(ww_b0 >= 10400.0 and ww_b0 <= 12800.0, "biome 0 map lengthened to 10400-12800px (got %.0f)" % ww_b0)
+	_check(gate._progress_bar_ctrl != null, "top HUD stage progress bar exists")
+	_check(gate._player._visual._hero_anim.size.y >= 190.0, "gate hero visual enlarged (size.y=%.0f)" % gate._player._visual._hero_anim.size.y)
+	_check(GateTouchControls.JOY_BASE_RADIUS * 2.0 >= 156.0 and GateTouchControls.JOY_BASE_RADIUS * 2.0 <= 168.0, "touch joystick base diameter in 156-168px")
+	_check(GateTouchControls.SLASH_DIAMETER >= 122.0 and GateTouchControls.SLASH_DIAMETER <= 130.0, "touch slash button diameter in 122-130px")
+	_check(GateTouchControls.AUX_DIAMETER >= 104.0 and GateTouchControls.AUX_DIAMETER <= 112.0, "touch aux button diameter in 104-112px")
 	p.set_boons({"wide_edge": 2, "thunder_parry": 1, "sword_chase": 1})
 
 	# 4 段连斩 + 瞬步/跳跃自由取消后摇（通过 0.15s 输入缓冲）
@@ -153,17 +160,22 @@ func _test_combat_and_looping() -> void:
 	p.trigger_jump_release()
 	_check(p.velocity.y > vy_rise * 0.65, "variable jump release cuts upward velocity (before=%.1f after=%.1f)" % [vy_rise, p.velocity.y])
 
-	# 二段跳清除下坠惯性 + 踏云气环与空翻状态（已脱离土狼时间窗口）
+	# 二段跳清除下坠惯性 + 直身踏云（无 360° 旋转）+ 2 圈踏云气环与 3 道残影
 	p.global_position = Vector2(180.0, 260.0)
 	p.velocity = Vector2(0.0, 280.0)
+	p.is_dashing = false
+	p._dash_t = 0.0
 	await get_tree().physics_frame
 	p._coyote_t = 0.0
 	p.air_jumps_left = 1
 	p.trigger_jump()
 	await get_tree().physics_frame
-	await get_tree().physics_frame
-	_check(p.velocity.y < -450.0 and p._visual.get_air_visual_state() == "double", "double jump clears fall vel and enters flip state (vy=%.1f state=%s)" % [p.velocity.y, p._visual.get_air_visual_state()])
-	_check(p._visual._cloud_rings.size() >= 1 and p._visual._afterimages.size() >= 3, "double jump spawns cloud ring and 3 afterimages")
+	var dj_rot_deg: float = absf(rad_to_deg(p._visual._pivot.rotation))
+	if p.velocity.y >= -450.0 or p._visual.get_air_visual_state() != "double":
+		print("[DBG] double fail: pos=", p.global_position, " floor=", p.is_on_floor(), " ceil=", p.is_on_ceiling(), " vy=", p.velocity.y, " coyote=", p._coyote_t, " jbuf=", p._jump_buf_t, " air_j=", p.air_jumps_left, " dash=", p.is_dashing, " knock=", p._knock_t, " hs=", HitstopController.is_frozen(), " state=", p._visual.get_air_visual_state())
+	_check(p.velocity.y < -450.0 and p._visual.get_air_visual_state() == "double", "double jump clears fall vel and enters cloud leap state (vy=%.1f state=%s)" % [p.velocity.y, p._visual.get_air_visual_state()])
+	_check(dj_rot_deg <= 12.0, "double jump stays upright with no 360-deg rigid spin (rot=%.1f deg)" % dj_rot_deg)
+	_check(p._visual._cloud_rings.size() >= 2 and p._visual._afterimages.size() >= 3, "double jump spawns 2 cloud rings and 3 afterimages")
 
 	# 空中滞空微调（最多 3 次）
 	p.global_position = Vector2(180.0, 260.0)
@@ -206,7 +218,7 @@ func _test_combat_and_looping() -> void:
 	p._parry_t = 0.26
 	gate._projectiles.clear()
 	gate._projectiles.append({
-		"pos": p.global_position + Vector2(0.0, -36.0),
+		"pos": p.global_position + Vector2(0.0, -56.0),
 		"vel": Vector2(-240.0, 0.0),
 		"dmg": 10,
 		"kind": "test_orb",
@@ -225,7 +237,7 @@ func _test_combat_and_looping() -> void:
 	# 回血灵珠吸附拾取（+15 HP）
 	p.hp = 70
 	gate._heal_orbs.clear()
-	gate._spawn_heal_orb(p.global_position + Vector2(0.0, -34.0), 15, false)
+	gate._spawn_heal_orb(p.global_position + Vector2(0.0, -54.0), 15, false)
 	gate._update_heal_orbs(0.016, p.get_hurt_rect())
 	_check(p.hp == 85, "heal orb restores +15 HP on pickup")
 
@@ -234,7 +246,7 @@ func _test_combat_and_looping() -> void:
 	p._knock_t = 0.0
 	_check(p.trigger_art() and is_equal_approx(p.spirit, 15.0), "spirit art consumes 35 spirit")
 
-	# 满灵力灵域终结清弹幕
+	# 满灵力灵域终结：图层 >= 40、清弹幕、无敌保护、播完正确清理
 	gate._projectiles.append({
 		"pos": Vector2(400.0, 400.0),
 		"vel": Vector2(-180.0, 0.0),
@@ -248,11 +260,20 @@ func _test_combat_and_looping() -> void:
 	})
 	p.spirit = 100.0
 	_check(p.trigger_art() and is_zero_approx(p.spirit), "full spirit triggers finisher and consumes 100 spirit")
+	_check(gate._ult_active and gate._iai_layer.layer >= 40 and p.cinematic_invuln, "finisher activates DomainFinishLayer >= 40 with cinematic invuln")
+	_check(gate._shock_rect != null and gate._iai_add_canvas != null and gate._iai_top_canvas != null, "finisher shader shockwave rect, additive canvas, and top cut-in canvas exist")
+	_check(gate._avatar_ctrl != null and gate._boon_bar_ctrl != null, "HUD circular hero avatar slot and mini boon bar exist")
+	_check(gate._hud_root.modulate.a <= 0.12 and gate._touch._root.modulate.a <= 0.12, "HUD and touch controls fade <= 0.12 during finisher")
+	_check(gate._banner_label.modulate.a <= 0.01, "ordinary banner cleared during finisher to prevent ghost text")
 	var enemy_proj_left: int = 0
 	for pr_v in gate._projectiles:
 		if not bool((pr_v as Dictionary).get("from_player", false)):
 			enemy_proj_left += 1
 	_check(enemy_proj_left == 0, "finisher clears all enemy projectiles")
+	gate._clear_ult_state()
+	_check(not gate._ult_active and not p.cinematic_invuln, "finisher cleanup clears active state and invuln")
+	_check(is_equal_approx(gate._hud_root.modulate.a, 1.0) and is_equal_approx(gate._touch._root.modulate.a, 1.0), "HUD and touch controls restore to alpha 1.0 after finisher")
+	_check(not gate._shock_rect.visible, "shockwave shader rect hidden after finisher cleanup")
 
 	# 过境回复 35% 最大生命 + 下调后小怪血量与预警时长
 	p.hp = 40

@@ -152,6 +152,50 @@ func _run() -> void:
 		"滚动容器已启用拖拽死区")
 	sv.free()
 
+	# 全关键帧资源完整性审计（扫描全部 Sakuga 角色的全部 keyframes 与 vfx）
+	for hk in ["luye", "wuxian", "xiaohei_cat"]:
+		var prof: CharacterAnimProfile = CharacterAnimProfile.for_hero(hk)
+		_check(prof != null, "profile loaded for %s" % hk)
+		if prof == null:
+			continue
+		var miss_kf: int = 0
+		for nm in prof.keyframe_names:
+			var kp: String = "%s/keyframes/%s.png" % [prof.asset_root, nm]
+			if not ResourceLoader.exists(kp):
+				miss_kf += 1
+				print("[MISSING KF] hero=%s key=%s path=%s" % [hk, nm, kp])
+		_check(miss_kf == 0, "%s all %d keyframes exist" % [hk, prof.keyframe_names.size()])
+		var miss_vfx: int = 0
+		for vn in prof.vfx_names:
+			var vp: String = "%s/vfx/%s.png" % [prof.asset_root, vn]
+			if not ResourceLoader.exists(vp):
+				miss_vfx += 1
+				print("[MISSING VFX] hero=%s key=%s path=%s" % [hk, vn, vp])
+		_check(miss_vfx == 0, "%s all %d vfx textures exist" % [hk, prof.vfx_names.size()])
+
+	# 顿帧冻结残影池 / VFX 池 + HeroAnim.play_state() 返回值同步断言
+	var probe_sync := HeroAnim.new()
+	probe_sync.size = Vector2(240, 282)
+	main.add_child(probe_sync)
+	probe_sync.setup_hero("wuxian", "idle", false, false)
+	var ok_ult: bool = probe_sync.play_state("ultimate", false, -1.0, false)
+	_check(ok_ult and probe_sync.state == "ultimate", "play_state accepts higher-priority ultimate")
+	var reject_run: bool = probe_sync.play_state("run", true, -1.0, false)
+	_check(not reject_run and probe_sync.state == "ultimate", "play_state rejects lower-priority run during ultimate and keeps state synced")
+	var s_actor: SakugaActorV2 = probe_sync._sakuga_actor
+	if s_actor != null and not s_actor._afterimage_pool.is_empty():
+		var g0: Sprite2D = s_actor._afterimage_pool[0]
+		g0.visible = true
+		g0.set_meta("life", 0.0)
+		g0.set_meta("max_life", 0.5)
+		HitstopController.trigger(0.25, 1.0)
+		s_actor._process(0.05)
+		_check(is_zero_approx(float(g0.get_meta("life"))), "hitstop freezes Sakuga afterimage pool lifetime")
+		HitstopController.clear()
+		s_actor._process(0.05)
+		_check(float(g0.get_meta("life")) > 0.04, "afterimage pool resumes cleanly after hitstop")
+	probe_sync.queue_free()
+
 	print("ANIM DONE fails=", _fails)
 	get_tree().quit(0 if _fails == 0 else 1)
 

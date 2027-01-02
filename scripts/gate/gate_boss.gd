@@ -73,8 +73,8 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			title_text = "烈焰拳・精英守卫"
 			is_final_boss = false
 			max_hp = 180
-			radius = 52.0
-			display_h = 152.0
+			radius = 72.0
+			display_h = 210.0
 			accent = GateArt.FIRE_ORANGE
 			sprite_tint = Color(1.12, 0.86, 0.72, 1.0)
 			_windup_total = 0.48
@@ -85,8 +85,8 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			title_text = "冰封界・精英守卫"
 			is_final_boss = false
 			max_hp = 180
-			radius = 52.0
-			display_h = 158.0
+			radius = 72.0
+			display_h = 218.0
 			accent = GateArt.ICE_BLUE
 			sprite_tint = Color(0.84, 0.96, 1.15, 1.0)
 			_windup_total = 0.50
@@ -97,8 +97,8 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			title_text = "木灵影・精英守卫"
 			is_final_boss = false
 			max_hp = 170
-			radius = 50.0
-			display_h = 148.0
+			radius = 68.0
+			display_h = 204.0
 			accent = GateArt.WHIP_JADE
 			sprite_tint = Color(0.86, 1.08, 0.92, 1.0)
 			_windup_total = 0.46
@@ -109,8 +109,8 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			title_text = "符阵机甲・关底首领"
 			is_final_boss = true
 			max_hp = 420
-			radius = 64.0
-			display_h = 192.0
+			radius = 88.0
+			display_h = 264.0
 			accent = GateArt.GOLD
 			sprite_tint = Color.WHITE
 			_windup_total = 0.55
@@ -122,8 +122,8 @@ func setup(id: String, pos: Vector2, min_x: float, max_x: float, g_y: float, in_
 			title_text = "木系豪夺・关底首领"
 			is_final_boss = true
 			max_hp = 390
-			radius = 62.0
-			display_h = 188.0
+			radius = 86.0
+			display_h = 260.0
 			accent = GateArt.WHIP_JADE
 			sprite_tint = Color(0.88, 1.08, 0.98, 1.0)
 			_windup_total = 0.50
@@ -301,8 +301,11 @@ func _execute_skill(player_pos: Vector2) -> void:
 
 
 func _draw() -> void:
-	# 脚底接触阴影
-	GateArt.draw_ink_blob(self, Vector2(0.0, 4.0), radius * 1.15, 11.0, Color(0, 0, 0, 0.48), Color(0, 0, 0, 0))
+	# 脚底接触阴影（更扎实）
+	GateArt.draw_ink_blob(self, Vector2(0.0, 4.0), radius * 1.24, 13.0, Color(0, 0, 0, 0.56), Color(0, 0, 0, 0))
+	# 冷色边缘背光，提升暗景轮廓清晰度
+	GateArt.draw_ink_blob(self, Vector2(0.0, -display_h * 0.50), radius * 1.08, display_h * 0.46, Color(accent.r, accent.g, accent.b, 0.16), Color(0, 0, 0, 0))
+	draw_arc(Vector2(0.0, -display_h * 0.52), radius * 1.06, -PI * 0.80, -PI * 0.20, 24, Color(0.90, 0.97, 0.98, 0.26), 3.0, true)
 	# 灵质领域光环
 	if _domain_active or phase == 2:
 		var dc: Color = GateArt.WHIP_JADE if boss_id == "fengxi" else GateArt.ROSE

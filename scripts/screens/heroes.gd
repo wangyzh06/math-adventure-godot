@@ -162,11 +162,11 @@ func _layout_stage() -> void:
 	var sz := _stage.size
 	if sz.x < 10.0:
 		return
-	var h := sz.y * 0.92
-	_glow.size = Vector2(h * 1.5, h * 1.5)
-	_glow.position = Vector2(sz.x * 0.5 - h * 0.75, sz.y * 0.5 - h * 0.75)
+	var h := sz.y * 1.10
+	_glow.size = Vector2(h * 1.45, h * 1.45)
+	_glow.position = Vector2(sz.x * 0.5 - h * 0.725, sz.y * 0.5 - h * 0.725)
 	_sprite.size = Vector2(h * 0.86, h)
-	_sprite.position = Vector2(sz.x * 0.5 - h * 0.43, sz.y * 0.5 - h * 0.5)
+	_sprite.position = Vector2(sz.x * 0.5 - h * 0.43, sz.y * 0.52 - h * 0.5)
 
 
 func _rebuild() -> void:

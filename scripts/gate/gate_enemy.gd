@@ -75,44 +75,44 @@ func setup(kind: String, pos: Vector2, span: float = 160.0, ground_y: float = 54
 		"spirit_blob":
 			max_hp = 26
 			speed = 105.0
-			radius = 30.0
-			display_h = 74.0
+			radius = 42.0
+			display_h = 105.0
 			_attack_cd = 2.40
 			_windup_total = 0.45
 		"flame_imp":
 			max_hp = 32
 			speed = 90.0
-			radius = 32.0
-			display_h = 88.0
+			radius = 44.0
+			display_h = 124.0
 			_attack_cd = 2.55
 			_windup_total = 0.48
 		"frost_wisp":
 			max_hp = 30
 			speed = 84.0
-			radius = 32.0
-			display_h = 84.0
+			radius = 44.0
+			display_h = 120.0
 			is_flying = true
 			_attack_cd = 2.70
 			_windup_total = 0.50
 		"vine_stalker":
 			max_hp = 36
 			speed = 74.0
-			radius = 36.0
-			display_h = 92.0
+			radius = 50.0
+			display_h = 132.0
 			_attack_cd = 2.45
 			_windup_total = 0.46
 		"thunder_puppet":
 			max_hp = 42
 			speed = 68.0
-			radius = 34.0
-			display_h = 98.0
+			radius = 48.0
+			display_h = 138.0
 			_attack_cd = 2.85
 			_windup_total = 0.52
 		"armored_drone":
 			max_hp = 46
 			speed = 86.0
-			radius = 38.0
-			display_h = 104.0
+			radius = 53.0
+			display_h = 146.0
 			is_flying = false
 			has_shield = true
 			shield_hp = 30
@@ -121,8 +121,8 @@ func setup(kind: String, pos: Vector2, span: float = 160.0, ground_y: float = 54
 		_:
 			max_hp = 26
 			speed = 90.0
-			radius = 30.0
-			display_h = 74.0
+			radius = 42.0
+			display_h = 105.0
 			_windup_total = 0.46
 
 	var hp_mult: float = 1.0 + float(loop_num - 1) * 0.22
@@ -350,10 +350,15 @@ func _fire_skill(player_pos: Vector2) -> void:
 
 
 func _draw() -> void:
-	# 脚底接触柔影（飞行怪投影在下方地面）
-	var sh_y: float = 2.0 if not is_flying else maxf(18.0, _ground_y - global_position.y + 2.0)
+	# 脚底接触柔影（飞行怪投影在下方地面，更扎实接地）
+	var sh_y: float = 3.0 if not is_flying else maxf(18.0, _ground_y - global_position.y + 3.0)
 	var sh_scale: float = 1.0 if not is_flying else clampf(1.0 - sh_y / 360.0, 0.45, 0.90)
-	GateArt.draw_ink_blob(self, Vector2(0.0, sh_y), radius * 0.95 * sh_scale, 7.0 * sh_scale, Color(0.0, 0.0, 0.0, 0.42 * sh_scale), Color(0, 0, 0, 0))
+	GateArt.draw_ink_blob(self, Vector2(0.0, sh_y), radius * 1.06 * sh_scale, 9.0 * sh_scale, Color(0.0, 0.0, 0.0, 0.52 * sh_scale), Color(0, 0, 0, 0))
+
+	# 冷色夜雨边缘背光（让深色机关傀儡/妖灵从暗绿竹林中清晰分离）
+	var rim_c: Color = GateArt.ICE_BLUE if enemy_kind == "frost_wisp" else (GateArt.FIRE_ORANGE if enemy_kind == "flame_imp" else (GateArt.SPARK_YELLOW if enemy_kind == "thunder_puppet" else GateArt.CYAN))
+	GateArt.draw_ink_blob(self, Vector2(0.0, -display_h * 0.50), radius * 0.96, display_h * 0.46, Color(rim_c.r, rim_c.g, rim_c.b, 0.16), Color(0.0, 0.0, 0.0, 0.0))
+	draw_arc(Vector2(0.0, -display_h * 0.54), maxf(radius, display_h * 0.36) * 1.02, -PI * 0.80, -PI * 0.20, 18, Color(0.84, 0.97, 0.98, 0.26), 2.4, true)
 
 	# 周目妖化体表光环
 	for i in affixes.size():
@@ -375,7 +380,8 @@ func _draw() -> void:
 		var th: float = maxf(1.0, float(_opt_tex.get_height()))
 		var dh: float = display_h
 		var dw: float = dh * (tw / th)
-		var tint: Color = Color(2.4, 2.4, 2.4, 1.0) if _flash_t > 0.0 else (Color(0.75, 0.90, 1.0, 1.0) if frozen else Color.WHITE)
+		var base_mod: Color = Color(1.16, 1.18, 1.22, 1.0) if (enemy_kind == "armored_drone" or enemy_kind == "thunder_puppet") else Color(1.06, 1.08, 1.08, 1.0)
+		var tint: Color = Color(2.4, 2.4, 2.4, 1.0) if _flash_t > 0.0 else (Color(0.75, 0.90, 1.0, 1.0) if frozen else base_mod)
 		draw_texture_rect(_opt_tex, Rect2(-dw * 0.5, -dh, dw, dh), false, tint)
 	else:
 		_draw_cel_fallback()

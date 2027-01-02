@@ -59,6 +59,7 @@ var _bg: TextureRect
 var _hero_actor: HeroAnim
 var _monster_sprite: Sprite2D
 var _monster_shadow: TextureRect
+var _hero_shadow: TextureRect
 var _hero_glow: TextureRect
 var _monster_glow: TextureRect
 var _fx: BattleFX
@@ -289,6 +290,13 @@ func _build() -> void:
 	_monster_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_root.add_child(_monster_shadow)
 
+	_hero_shadow = TextureRect.new()
+	_hero_shadow.texture = UIKit.dot_tex(Color(0.0, 0.0, 0.0, 0.68))
+	_hero_shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hero_shadow.stretch_mode = TextureRect.STRETCH_SCALE
+	_hero_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_root.add_child(_hero_shadow)
+
 	_hero_glow = TextureRect.new()
 	_hero_glow.texture = UIKit.dot_tex(hero_meta["accent"])
 	_hero_glow.material = UIKit.add_material()
@@ -301,6 +309,7 @@ func _build() -> void:
 	# 主角：多状态 8 帧火影跑动画控件
 	_hero_actor = HeroAnim.new()
 	_hero_actor.setup_hero(hero_key, "run", false)
+	_hero_actor.set_scripted_mode(true)
 	_hero_actor.aura_strength = 1.15
 	_world_root.add_child(_hero_actor)
 
@@ -469,8 +478,13 @@ func _build() -> void:
 	right_col.add_child(_ult_btn)
 	_update_ult_style()
 
-	# ---------- 题目面板（增大高度以容纳大字号与 3D 大按键） ----------
-	_panel = UIKit.panel(Color(0.03, 0.052, 0.095, 0.95), 24, Color(1, 1, 1, 0.12), 1, 14)
+	# ---------- 题目面板（实心半透明墨玉圆角卡，避免拉伸云纹黑边，清晰护眼） ----------
+	_panel = PanelContainer.new()
+	var psb := UIKit.sb(Color(0.036, 0.076, 0.080, 0.92), 22, Color(0.40, 0.90, 0.78, 0.34), 1, 14)
+	psb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	psb.shadow_size = 14
+	psb.shadow_offset = Vector2(0, 6)
+	_panel.add_theme_stylebox_override("panel", psb)
 	_ui_root.add_child(_panel)
 	_panel.anchor_left = 0.0
 	_panel.anchor_right = 1.0
@@ -481,12 +495,12 @@ func _build() -> void:
 	_panel.offset_top = 0
 	_panel.offset_bottom = -12
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var body := UIKit.hbox(20)
+	var body := UIKit.hbox(18)
 	_panel.add_child(body)
 
 	var left := UIKit.vbox(6)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.06
+	left.size_flags_stretch_ratio = 0.96
 	body.add_child(left)
 	var qhead := UIKit.hbox(10)
 	left.add_child(qhead)
@@ -518,7 +532,7 @@ func _build() -> void:
 	_answer_area = UIKit.vbox(6)
 	_answer_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_answer_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_answer_area.custom_minimum_size = Vector2(560, 0)
+	_answer_area.custom_minimum_size = Vector2(598, 0)
 	body.add_child(_answer_area)
 
 	_update_hud()
@@ -538,10 +552,10 @@ func _layout_characters() -> void:
 	if _hero_actor == null or size.x < 10.0:
 		return
 	var sz := size
-	_hero_base_pos = Vector2(sz.x * 0.24, sz.y * 0.265)
-	_monster_base_pos = Vector2(sz.x * 0.76, sz.y * 0.245)
-	var hh := sz.y * 0.36 * float(hero_meta["battle_scale"])
-	var mh := sz.y * 0.35 * float(monster_meta.get("scale_mult", 1.0))
+	_hero_base_pos = Vector2(sz.x * 0.24, sz.y * 0.258)
+	_monster_base_pos = Vector2(sz.x * 0.76, sz.y * 0.250)
+	var hh := sz.y * 0.40 * float(hero_meta["battle_scale"])
+	var mh := sz.y * 0.40 * float(monster_meta.get("scale_mult", 1.0))
 	_hero_actor_size = Vector2(hh * 1.15, hh * 1.08)
 	_hero_actor.size = _hero_actor_size
 	if not _hero_busy:
@@ -551,14 +565,17 @@ func _layout_characters() -> void:
 	if _monster_sprite.texture != null:
 		var frame_h: float = maxf(1.0, float(_monster_sprite.texture.get_height()))
 		var frame_w: float = maxf(1.0, float(_monster_sprite.texture.get_width()) / float(maxi(1, _monster_sprite.hframes)))
-		var fit_s: float = minf(mh / frame_h, (sz.x * 0.25) / frame_w)
+		var fit_s: float = minf(mh / frame_h, (sz.x * 0.30) / frame_w)
 		_monster_base_scale = Vector2.ONE * fit_s
 		_monster_sprite.scale = _monster_base_scale
-	_monster_shadow.size = Vector2(mh * 0.85, mh * 0.16)
-	_monster_shadow.position = _monster_base_pos + Vector2(-_monster_shadow.size.x * 0.5, mh * 0.36)
-	_hero_glow.size = Vector2(hh * 1.5, hh * 1.4)
+	_monster_shadow.size = Vector2(mh * 0.88, mh * 0.16)
+	_monster_shadow.position = _monster_base_pos + Vector2(-_monster_shadow.size.x * 0.5, mh * 0.39)
+	if _hero_shadow != null:
+		_hero_shadow.size = Vector2(hh * 0.74, hh * 0.14)
+		_hero_shadow.position = _hero_base_pos + Vector2(-_hero_shadow.size.x * 0.5, hh * 0.41)
+	_hero_glow.size = Vector2(hh * 1.40, hh * 1.30)
 	_hero_glow.position = _hero_base_pos - _hero_glow.size * 0.5
-	_monster_glow.size = Vector2(mh * 1.55, mh * 1.55)
+	_monster_glow.size = Vector2(mh * 1.46, mh * 1.46)
 	_monster_glow.position = _monster_base_pos - _monster_glow.size * 0.5
 	_bg.pivot_offset = sz * 0.5
 
@@ -641,8 +658,8 @@ func _build_answer_area() -> void:
 	if _is_choice():
 		var grid := GridContainer.new()
 		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 12)
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
 		grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_answer_area.add_child(grid)
@@ -658,12 +675,12 @@ func _build_answer_area() -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			b.add_theme_font_override("font", UIKit.font())
-			b.add_theme_font_size_override("font_size", UIKit.fs(16))
-			b.add_theme_stylebox_override("normal", UIKit.key_sb(Color(0.085, 0.125, 0.21, 0.96), 14, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.28), 1, 4, 10, 14, 4, Color(0, 0, 0, 0.40)))
-			b.add_theme_stylebox_override("hover", UIKit.key_sb(Color(0.12, 0.19, 0.30, 0.98), 14, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.85), 2, 4, 10, 14, 6, Color(UIKit.TEAL.r, UIKit.TEAL.g, UIKit.TEAL.b, 0.25)))
-			b.add_theme_stylebox_override("pressed", UIKit.key_sb(Color(0.14, 0.26, 0.36, 1.0), 14, Color(1, 1, 1, 0.92), 2, 1, 13, 11, 2, Color(0, 0, 0, 0.25)))
+			b.add_theme_font_size_override("font_size", UIKit.fs(14))
+			b.add_theme_stylebox_override("normal", UIKit.key_sb(Color(0.062, 0.128, 0.128, 0.96), 14, Color(0.40, 0.90, 0.78, 0.34), 1, 4, 8, 10, 4, Color(0, 0, 0, 0.42)))
+			b.add_theme_stylebox_override("hover", UIKit.key_sb(Color(0.088, 0.192, 0.188, 0.98), 14, Color(0.40, 0.94, 0.82, 0.88), 2, 4, 8, 10, 6, Color(0.40, 0.90, 0.78, 0.30)))
+			b.add_theme_stylebox_override("pressed", UIKit.key_sb(Color(0.115, 0.255, 0.248, 1.0), 14, Color(1, 1, 1, 0.92), 2, 1, 11, 7, 2, Color(0, 0, 0, 0.26)))
 			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-			b.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
+			b.add_theme_color_override("font_color", Color(0.93, 0.97, 0.96))
 			b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 			b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 			b.add_theme_color_override("font_disabled_color", Color(0.95, 0.97, 1.0))
@@ -1985,6 +2002,8 @@ func _stat_block(caption: String, value: String, color: Color) -> PanelContainer
 func _process(delta: float) -> void:
 	if _hitstop_time > 0.0:
 		_hitstop_time -= delta
+		return
+	if HitstopController.is_frozen():
 		return
 	_t += delta
 	_trauma = maxf(0.0, _trauma - delta * 2.2)

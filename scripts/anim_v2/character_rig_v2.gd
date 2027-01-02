@@ -85,6 +85,7 @@ var fallback_state: StringName = &"run"
 var flip_h := false
 var debug_draw := false
 var loop_state := true
+var scripted_mode: bool = false
 
 var _meta: Dictionary = {}
 var _base_scale := 0.44
@@ -557,7 +558,10 @@ func set_pose_frame(raw_state: String, frame_idx: int) -> void:
 func _process(delta: float) -> void:
 	if not _ready_ok:
 		return
-	# 1. 闪白、残影、VFX 粒子独立更新
+	# 顿帧期间同步冻结主体、残影池、闪白与 VFX 池，恢复后同步续播
+	if HitstopController.is_frozen():
+		return
+
 	if _flash_t > 0.0:
 		_flash_t = maxf(0.0, _flash_t - delta)
 		if _rim_mat != null:
@@ -592,10 +596,6 @@ func _process(delta: float) -> void:
 			vs.scale = Vector2(sc * (-1.0 if flip_h else 1.0), sc)
 			vs.rotation += float(vs.get_meta("rot_spd")) * delta
 			vs.modulate.a = clampf((1.0 - t) * 1.45, 0.0, 1.0)
-
-	# 2. 真实时间顿帧冻结主体姿态
-	if HitstopController.is_frozen():
-		return
 
 	_elapsed += delta
 	if not _manual_frame:
@@ -692,12 +692,12 @@ func _update_sakuga_timeline(delta: float) -> void:
 		var eid := "%d:%s:%d" % [_action_uid, String(current_state), hidx]
 		if not _emitted_hits.has(eid):
 			_emitted_hits[eid] = true
-			if entry.has("hitstop"):
+			if entry.has("hitstop") and not scripted_mode:
 				HitstopController.trigger(float(entry["hitstop"]), 1.0)
 			trigger_flash(Color(1.0, 0.98, 0.86), 0.10)
 			hit_frame.emit(current_state, hidx, float(entry.get("weight", 1.0)), bool(entry.get("fin", false)))
 			_last_event = "HIT %s#%d" % [String(current_state), hidx]
-	if entry.has("vfx"):
+	if entry.has("vfx") and not scripted_mode:
 		var vid := "%d:%s:vfx:%d" % [_action_uid, String(current_state), idx]
 		if not _emitted_vfx.has(vid):
 			_emitted_vfx[vid] = true

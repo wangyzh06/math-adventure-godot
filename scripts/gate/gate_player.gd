@@ -1,9 +1,9 @@
 class_name GatePlayer
 extends CharacterBody2D
-## 「众生之门」《胧村正》高速剑戟主角控制器：
-## - 二段跳 + 空中连斩滞空微调（最多 3 次）+ 落燕下劈
+## 「众生之门」《罗小黑战记》高速灵质动作主角控制器：
+## - 二段跳（直身踏云跃）+ 空中连斩滞空微调（最多 3 次）+ 落燕下劈
 ## - 地面 4 段疾风连斩（第 3 段轻微浮空击飞、第 4 段终结大斩），攻击可随时被瞬步取消
-## - 瞬步・灵反（0.16s 无敌穿透、0.38s 冷却、0.18s 灵反窗口 → 顿帧 0.07s + 2.2x 反射 + 回 30 灵力 + 重置瞬步冷却）
+## - 瞬步・灵反（0.16s 无敌穿透、0.38s 冷却、0.26s 灵反窗口 → 顿帧 0.07s + 2.2x 反射 + 回 35 灵力 + 回 10 HP + 重置瞬步冷却）
 ## - 灵力 0..100：35..99 释放角色专属灵技（0.25s 无敌）；100 释放全屏「灵域终结」
 ## - 严禁阻塞式 await：全部计时器在 _physics_process(delta) 中驱动。
 
@@ -59,6 +59,7 @@ var dead: bool = false
 var is_crouching: bool = false
 var is_dashing: bool = false
 var is_parry_window: bool = false
+var cinematic_invuln: bool = false
 var air_jumps_left: int = 1
 var air_hangs_left: int = MAX_AIR_HANGS
 var air_dashes_left: int = 1
@@ -112,10 +113,10 @@ func _ready() -> void:
 	collision_layer = 4
 	collision_mask = MASK_SOLID | MASK_ONEWAY
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(40.0, 72.0)
+	shape.size = Vector2(62.0, 118.0)
 	_body_col = CollisionShape2D.new()
 	_body_col.shape = shape
-	_body_col.position = Vector2(0.0, -36.0)
+	_body_col.position = Vector2(0.0, -59.0)
 	add_child(_body_col)
 	_visual = GateHeroVisual.new()
 	add_child(_visual)
@@ -219,9 +220,9 @@ func get_move_speed() -> float:
 
 
 func get_hurt_rect() -> Rect2:
-	# 隐形公平判定：比视觉身体缩小约 18%
-	var w: float = 36.0
-	var h: float = 40.0 if is_crouching else 59.0
+	# 隐形公平判定：比放大后视觉身体缩小约 18%
+	var w: float = 54.0
+	var h: float = 64.0 if is_crouching else 94.0
 	return Rect2(global_position.x - w * 0.5, global_position.y - h, w, h)
 
 
@@ -390,7 +391,7 @@ func _execute_art() -> bool:
 	if spirit >= SPIRIT_MAX:
 		spirit = 0.0
 		spirit_changed.emit(spirit, 0.0)
-		_invuln_t = maxf(_invuln_t, 0.65)
+		_invuln_t = maxf(_invuln_t, 1.35)
 		_attack_t = 0.42
 		_attack_cd = 0.24
 		_attack_cd_max = 0.24
@@ -400,7 +401,7 @@ func _execute_art() -> bool:
 			_visual.trigger_flash(GateArt.GOLD, 0.24)
 			_visual.squash_stretch(1.26, 0.80)
 		sfx_requested.emit("ult_boom", 1.0)
-		art_triggered.emit(hero_key, global_position + Vector2(0.0, -44.0), facing, true)
+		art_triggered.emit(hero_key, global_position + Vector2(0.0, -68.0), facing, true)
 		return true
 	# 灵力 35..99：角色专属灵技（0.25s 无敌）
 	if spirit >= ART_COST:
@@ -422,7 +423,7 @@ func _execute_art() -> bool:
 			_visual.trigger_flash(GateArt.CYAN, 0.16)
 			_visual.squash_stretch(1.22, 0.84)
 		sfx_requested.emit("teleport" if hero_key != "wuxian" else "metal_ring", 1.2)
-		art_triggered.emit(hero_key, global_position + Vector2(0.0, -44.0), facing, false)
+		art_triggered.emit(hero_key, global_position + Vector2(0.0, -68.0), facing, false)
 		return true
 	return false
 
@@ -436,11 +437,11 @@ func bounce_from_hazard(dmg: int, from_x: float) -> bool:
 
 
 func take_damage(amount: int, from_x: float) -> bool:
-	if dead:
+	if dead or cinematic_invuln:
 		return false
 	# 灵反窗口内被近战命中直接触发弹反
 	if is_parry_active():
-		return not try_deflect(Vector2(from_x, global_position.y - 44.0))
+		return not try_deflect(Vector2(from_x, global_position.y - 64.0))
 	if _invuln_t > 0.0:
 		return false
 	var final_dmg: int = maxi(1, amount)
@@ -460,7 +461,7 @@ func take_damage(amount: int, from_x: float) -> bool:
 		_visual.play_action("hurt", false, true)
 		_visual.squash_stretch(0.84, 1.18)
 	sfx_requested.emit("impact_crit", 0.90)
-	fx_requested.emit("damage", global_position + Vector2(0.0, -76.0), GateArt.ROSE, float(final_dmg))
+	fx_requested.emit("damage", global_position + Vector2(0.0, -112.0), GateArt.ROSE, float(final_dmg))
 	if hp <= 0:
 		dead = true
 		player_died.emit()
@@ -476,11 +477,11 @@ func _perform_ground_combo_slash(spd: float) -> void:
 	_attack_cd_max = maxf(0.08, _attack_cd)
 	var is_finisher: bool = combo_step == 4
 	var is_launch: bool = combo_step == 3
-	# 公平判定：攻击范围比视觉刀光弧线扩大约 15%
-	var base_w: float = (96.0 if combo_step <= 2 else (112.0 if combo_step == 3 else 156.0)) * 1.15
+	# 公平判定：随角色等比放大 (~1.38×)，攻击范围仍比视觉刀光弧线扩大约 15%
+	var base_w: float = (132.0 if combo_step <= 2 else (154.0 if combo_step == 3 else 212.0)) * 1.15
 	var w: float = base_w * get_slash_range_mult()
-	var h: float = (78.0 if not is_finisher else 108.0) * 1.15
-	var x0: float = global_position.x + (2.0 if facing >= 0 else -2.0 - w)
+	var h: float = (110.0 if not is_finisher else 148.0) * 1.15
+	var x0: float = global_position.x + (4.0 if facing >= 0 else -4.0 - w)
 	var hr := Rect2(x0, global_position.y - h - 2.0, w, h)
 	var base_dmg: int = 24 if combo_step == 1 else (28 if combo_step == 2 else (34 if combo_step == 3 else 48))
 	var dmg: int = int(round(float(base_dmg) * get_slash_dmg_mult()))
@@ -500,20 +501,20 @@ func _perform_ground_combo_slash(spd: float) -> void:
 	}
 	# 挥招轻微前踏步
 	_lunge_t = 0.08
-	_lunge_vel_x = float(facing) * (210.0 if combo_step < 4 else 300.0)
+	_lunge_vel_x = float(facing) * (220.0 if combo_step < 4 else 310.0)
 	melee_triggered.emit(hr, dmg, "slash", facing, meta)
 	if is_finisher:
 		HitstopController.trigger(0.042, 0.8)
 		var chase_lv: int = GateBoons.get_level(boons, "sword_chase")
 		if chase_lv > 0:
 			projectile_spawned.emit({
-				"pos": global_position + Vector2(float(facing) * 44.0, -48.0),
+				"pos": global_position + Vector2(float(facing) * 62.0, -68.0),
 				"vel": Vector2(float(facing) * 580.0, 0.0),
 				"dmg": 22 + chase_lv * 14,
 				"kind": "chase_wave",
 				"color": GateArt.GOLD,
 				"life": 1.1,
-				"radius": 20.0,
+				"radius": 24.0,
 				"pierce": false,
 				"homing": true,
 				"from_player": true,
@@ -523,7 +524,7 @@ func _perform_ground_combo_slash(spd: float) -> void:
 		_visual.squash_stretch(1.18 if is_finisher else 1.10, 0.86 if is_finisher else 0.92)
 	sfx_requested.emit("whoosh", 1.0 + float(combo_step) * 0.14)
 	var vis_cx: float = global_position.x + float(facing) * (w * 0.44)
-	fx_requested.emit("slash", Vector2(vis_cx, global_position.y - 46.0), slash_col, float(facing) * (1.25 if is_finisher else 1.0))
+	fx_requested.emit("slash", Vector2(vis_cx, global_position.y - 68.0), slash_col, float(facing) * (1.35 if is_finisher else 1.10))
 
 
 func _perform_air_slash(spd: float) -> void:
@@ -534,8 +535,8 @@ func _perform_air_slash(spd: float) -> void:
 	if hero_key == "xiaohei_human":
 		_lunge_t = 0.09
 		_lunge_vel_x = float(facing) * 290.0
-	var w: float = 108.0 * 1.15 * get_slash_range_mult()
-	var h: float = 84.0 * 1.15
+	var w: float = 148.0 * 1.15 * get_slash_range_mult()
+	var h: float = 116.0 * 1.15
 	var x0: float = global_position.x + (0.0 if facing >= 0 else -w)
 	var hr := Rect2(x0, global_position.y - h, w, h)
 	var dmg: int = int(round(28.0 * get_slash_dmg_mult()))
@@ -558,7 +559,7 @@ func _perform_air_slash(spd: float) -> void:
 		_visual.squash_stretch(1.12, 0.90)
 	sfx_requested.emit("whoosh", 1.32)
 	var vis_cx: float = global_position.x + float(facing) * (w * 0.44)
-	fx_requested.emit("slash", Vector2(vis_cx, global_position.y - 44.0), GateArt.GOLD if is_crit else GateArt.CYAN, float(facing))
+	fx_requested.emit("slash", Vector2(vis_cx, global_position.y - 66.0), GateArt.GOLD if is_crit else GateArt.CYAN, float(facing) * 1.10)
 
 
 func _is_down_pressed() -> bool:
